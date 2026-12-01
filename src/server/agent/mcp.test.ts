@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { listActivity } from "../activity"
-import { closeDatabase, getDatabase, useDataDir } from "../database"
+import { closeDatabase, getDatabase, chooseDataDir } from "../database"
 import { createAgentKey, revokeAgentKey, verifyAgentKey } from "./keys"
 import { handleMessage } from "./mcp"
 import { QUERY_ROW_LIMIT, queryDatabase } from "./query"
@@ -16,7 +16,7 @@ let db: DatabaseSync
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-mcp-"))
-  useDataDir(dir)
+  chooseDataDir(dir)
   db = getDatabase()
 })
 afterEach(() => {

@@ -1,6 +1,5 @@
 ---
 import { IconChevronRight } from "@tabler/icons-react"
-
 import { AccountList, AddAccountButton } from "@/components/account-list"
 import { LinkItem } from "@/components/link-item"
 import PageHeader from "@/components/page-header.astro"
@@ -8,40 +7,13 @@ import Section from "@/components/section.astro"
 import Statement from "@/components/statement.astro"
 import { ItemGroup } from "@/components/ui/item"
 import AppLayout from "@/layouts/app.astro"
-import { ACCOUNT_GROUPS, DEBT_KINDS } from "@/lib/accounts"
+import { ACCOUNT_GROUPS } from "@/lib/accounts"
 import { formatMoney } from "@/lib/money"
-import { listAccounts, netWorth } from "@/server/accounts"
 import { getDatabase } from "@/server/database"
-import { freshnessRules } from "@/server/settings"
-import { listMembers } from "@/server/household"
+import { accountsView } from "@/views/accounts"
 
-const db = getDatabase()
-const rules = freshnessRules(db)
-const members = listMembers(db)
-const accounts = listAccounts(db)
-const worth = netWorth(db)
-const debtAccounts = accounts.filter((a) => DEBT_KINDS.includes(a.kind))
-const owed = (kind: "loan" | "credit_card") =>
-  debtAccounts
-    .filter((a) => a.kind === kind)
-    .reduce((sum, a) => sum + (a.balance?.amount ?? 0), 0)
-const debtLines = [
-  {
-    label: "Loans",
-    href: "/loans",
-    count: debtAccounts.filter((a) => a.kind === "loan").length,
-    amount: owed("loan"),
-  },
-  {
-    label: "Credit cards",
-    href: "/cards",
-    count: debtAccounts.filter((a) => a.kind === "credit_card").length,
-    amount: owed("credit_card"),
-  },
-].filter((line) => line.count > 0)
-const archived = listAccounts(db, { archived: true }).filter(
-  (account) => !DEBT_KINDS.includes(account.kind)
-)
+const { rules, members, accounts, worth, debtLines, archived } =
+  accountsView(getDatabase())
 ---
 
 <AppLayout title="Accounts">

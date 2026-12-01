@@ -13,40 +13,19 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import Layout from "@/layouts/main.astro"
-import { readBody } from "@/server/body"
-import {
-  attemptSignIn,
-  householdPassword,
-  safeNext,
-  SESSION_COOKIE,
-  sessionToken,
-} from "@/server/auth"
+import { loginView } from "@/views/login"
 
-const password = householdPassword()
-const next = safeNext(Astro.url.searchParams.get("next"))
-if (!password) return Astro.redirect(next)
-
-let failed = false
-let busy = false
-if (Astro.request.method === "POST") {
-  const body = await readBody(Astro.request, 64 * 1024)
-  if (!body) return new Response("That's too much to send.", { status: 413 })
-  const form = new URLSearchParams(new TextDecoder().decode(body))
-  const result = await attemptSignIn(password, form.get("password") ?? "")
-  if (result === "ok") {
-    Astro.cookies.set(SESSION_COOKIE, sessionToken(password), {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: Astro.url.protocol === "https:",
-      maxAge: 60 * 60 * 24 * 400,
-    })
-    return Astro.redirect(next)
-  }
-  failed = result === "wrong"
-  busy = result === "busy"
-  Astro.response.status = busy ? 429 : 401
+const outcome = await loginView(Astro.request, Astro.url)
+if (outcome.kind === "redirect") return Astro.redirect(outcome.to)
+if (outcome.kind === "too-large")
+  return new Response("That's too much to send.", { status: 413 })
+if (outcome.kind === "signed-in") {
+  const { name, value, options } = outcome.cookie
+  Astro.cookies.set(name, value, options)
+  return Astro.redirect(outcome.to)
 }
+Astro.response.status = outcome.status
+const { failed, busy } = outcome
 ---
 
 <Layout title="Sign in">

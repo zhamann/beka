@@ -1,7 +1,6 @@
 ---
 import { IconChevronRight } from "@tabler/icons-react"
 import { cn } from "cn"
-
 import { UpdateBalanceButton } from "@/components/account-list"
 import { NewLoanButton } from "@/components/new-loan-button"
 import PageHeader from "@/components/page-header.astro"
@@ -17,33 +16,12 @@ import {
 } from "@/components/ui/empty"
 import AppLayout from "@/layouts/app.astro"
 import { age, daysBetween, formatDate, today } from "@/lib/dates"
-import type { DebtOrder } from "@/lib/loans"
 import { formatMoney, formatPercent } from "@/lib/money"
-import { listAccounts } from "@/server/accounts"
-import { listCards } from "@/server/cards"
 import { getDatabase } from "@/server/database"
-import { freshnessRules } from "@/server/settings"
-import { listMembers } from "@/server/household"
-import { rankDebts } from "@/server/loans"
+import { loansView } from "@/views/loans"
 
-const db = getDatabase()
-const accountsById = new Map(listAccounts(db).map((a) => [a.id, a]))
-const paidInFull = listCards(db)
-  .filter((card) => !card.carriesBalance)
-  .reduce((sum, card) => sum + (card.balance?.amount ?? 0), 0)
-const rules = freshnessRules(db)
-const stale = (asOf: string | null) =>
-  rules.balances &&
-  (asOf === null || daysBetween(asOf, today()) > rules.balanceDays)
-const order: DebtOrder =
-  Astro.url.searchParams.get("order") === "balance" ? "balance" : "rate"
-const debts = rankDebts(db, order)
-const sum = (pick: (d: (typeof debts)[number]) => number | null) =>
-  debts.reduce((total, debt) => total + (pick(debt) ?? 0), 0)
-const orders: { value: DebtOrder; label: string }[] = [
-  { value: "rate", label: "Highest rate" },
-  { value: "balance", label: "Smallest balance" },
-]
+const { accountsById, paidInFull, stale, order, debts, sum, orders, members } =
+  loansView(getDatabase(), Astro.url)
 ---
 
 <AppLayout title="Loans">
@@ -51,7 +29,7 @@ const orders: { value: DebtOrder; label: string }[] = [
     title="Loans"
     description="Your debts in the order extra cash should go to them."
   >
-    <NewLoanButton client:load members={listMembers(db)} />
+    <NewLoanButton client:load members={members} />
   </PageHeader>
   {debts.length === 0 ? (
     <Empty className="border">
@@ -63,7 +41,7 @@ const orders: { value: DebtOrder; label: string }[] = [
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <NewLoanButton client:load members={listMembers(db)} />
+        <NewLoanButton client:load members={members} />
       </EmptyContent>
     </Empty>
   ) : (
