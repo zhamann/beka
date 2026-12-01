@@ -37,7 +37,6 @@ import { getDatabase } from "@/server/database"
 import { listRecurring, suggestionCharges } from "@/server/recurring"
 
 const db = getDatabase()
-// Largest monthly cost first, since that's what most changes the budget.
 const active = listRecurring(db).sort(
   (a, b) => b.monthly - a.monthly || a.name.localeCompare(b.name)
 )
@@ -51,11 +50,9 @@ const ended = listRecurring(db, { statuses: ["ended"] })
 const overdue = active.filter((p) => p.overdue)
 const total = active.reduce((sum, p) => sum + p.monthly, 0)
 const categories = listCategories(db)
-// A name's last word stays with its chevron when the name wraps.
 const lastWord = (name: string) => name.split(" ").at(-1)
 const leadingWords = (name: string) =>
   name.includes(" ") ? `${name.slice(0, name.lastIndexOf(" "))} ` : ""
-// The monthly total by category, largest first, the rest folded together.
 const totals = new Map<string, number>()
 for (const p of active) {
   const name = p.categoryName ?? "Other"
@@ -71,7 +68,6 @@ const fillFor = (label: string) => {
   usedColors.add(color)
   return categoryFill(color)
 }
-// Up to three categories get their own part; slivers under 3% fold in too.
 const shown = ranked
   .slice(0, 3)
   .filter(([, amount], index) => index === 0 || amount >= total * 0.03)
@@ -85,7 +81,6 @@ const byCategory = [
   label,
   amount,
   tone: (index + 1) as 1 | 2 | 3 | 4,
-  // A category wears its own color, unless one shown before it already does.
   fill: fillFor(label),
 }))
 const accounts = listAccounts(db)
@@ -101,7 +96,7 @@ const accounts = listAccounts(db)
   {active.length > 0 && (
     <>
       <Stat
-        rule={false}
+        separatedFromPrevious={false}
         label="A month"
         value={formatMoney(total)}
         detail={`across ${active.length} payment${active.length === 1 ? "" : "s"}`}

@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { age, daysBetween, formatDate, today } from "@/lib/dates"
 import { staleAfterDays } from "@/lib/accounts"
 import { quarterOf } from "@/lib/cards"
@@ -22,16 +24,14 @@ export interface Reminder {
     | "recurring-overdue"
     | "rotating-categories"
     | "tax-tables"
-  /** One line a person can act on. */
   message: string
   href: string
 }
 
-/**
- * What needs updating, by the rules in Settings: old balances, a missing
- * month of transactions, rotating card categories, and tax tables. Also lists
- * things waiting on a decision, like recurring suggestions.
- */
+const latestDate = z.object({ latest: z.string().nullable() })
+const uncategorizedCount = z.object({ uncategorized: z.number() })
+const builtinCategory = z.object({ id: z.number() })
+
 export function needsUpdating(db: DatabaseSync, on = today()): Reminder[] {
   const rules = freshnessRules(db)
   const reminders: Reminder[] = []
@@ -58,9 +58,9 @@ export function needsUpdating(db: DatabaseSync, on = today()): Reminder[] {
   }
 
   if (rules.transactions) {
-    const { latest } = db
-      .prepare("SELECT max(date) AS latest FROM transactions")
-      .get() as { latest: string | null }
+    const { latest } = latestDate.parse(
+      db.prepare("SELECT max(date) AS latest FROM transactions").get()
+    )
     const lastMonth = shiftMonth(on.slice(0, 7), -1)
     if (latest === null) {
       reminders.push({
@@ -77,17 +77,17 @@ export function needsUpdating(db: DatabaseSync, on = today()): Reminder[] {
     }
   }
 
-  const { uncategorized } = db
-    .prepare(
-      "SELECT count(*) AS uncategorized FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.builtin = 1"
-    )
-    .get() as { uncategorized: number }
+  const { uncategorized } = uncategorizedCount.parse(
+    db
+      .prepare(
+        "SELECT count(*) AS uncategorized FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.builtin = 1"
+      )
+      .get()
+  )
   if (uncategorized > 0) {
-    const id = (
-      db.prepare("SELECT id FROM categories WHERE builtin = 1").get() as {
-        id: number
-      }
-    ).id
+    const { id } = builtinCategory.parse(
+      db.prepare("SELECT id FROM categories WHERE builtin = 1").get()
+    )
     reminders.push({
       kind: "uncategorized",
       message: `${uncategorized.toLocaleString()} transaction${uncategorized === 1 ? " is" : "s are"} uncategorized.`,

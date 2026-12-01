@@ -4,9 +4,8 @@ import { z } from "astro/zod"
 import { createAgentKey, revokeAgentKey } from "@/server/agent/keys"
 
 import { run } from "./run"
-import { id } from "./schemas"
+import { rowId } from "./schemas"
 
-/** Agent keys are managed in the app only; the agent can't make its own. */
 export const agentKeys = {
   createAgentKey: defineAction({
     input: z.object({
@@ -15,7 +14,7 @@ export const agentKeys = {
     handler: ({ name }) => run((db) => createAgentKey(db, name)),
   }),
   revokeAgentKey: defineAction({
-    input: z.object({ id }),
+    input: z.object({ id: rowId }),
     handler: ({ id }) => run((db) => revokeAgentKey(db, id)),
   }),
 }

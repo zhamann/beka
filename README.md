@@ -49,11 +49,11 @@ bun dev
 To fill a dev database with a sample household (two people, a year of transactions, income, accounts, loans, and cards), run this while `bun dev` is running:
 
 ```sh
-bun seed sample/seed.json            # into an empty database
-bun seed sample/seed.json --replace  # start over
+curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json'           # into an empty database
+curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json&replace=1' # start over
 ```
 
-A seed is JSON that names people, accounts, and categories instead of numbering them; see `src/server/seed.ts` for its shape. Put seeds with real data in `local/`, which git ignores.
+A seed is JSON that names people, accounts, and categories instead of numbering them; `src/server/seed.ts` defines its shape. Its `transactions` names a CSV file beside it. Put seeds with real data in `local/`, which git ignores.
 
 ## Self-hosting
 

@@ -9,7 +9,7 @@ Requires Node 26 and Bun.
 ```sh
 bun install
 bun dev
-bun seed sample/seed.json   # in another terminal: a made-up household to work with
+curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json'   # in another terminal: a made-up household to work with
 ```
 
 ## Before opening a pull request

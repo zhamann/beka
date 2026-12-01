@@ -58,9 +58,10 @@ const years = first
       (_, i) => thisYear - i
     )
   : []
-const mobileMonth = columns.includes(params.get("m") ?? "")
-  ? params.get("m")!
-  : (table.months.at(-1) ?? columns[0])
+const mobileMonth =
+  columns.find((month) => month === params.get("m")) ??
+  table.months.at(-1) ??
+  thisMonth
 
 const link = (changes: Record<string, string | null>) => {
   const next = new URLSearchParams(params)
@@ -72,7 +73,6 @@ const link = (changes: Record<string, string | null>) => {
   const query = next.toString()
   return query ? `/spending?${query}` : "/spending"
 }
-// Links to the transactions behind a figure, counted the same way.
 const recurringParam = includeRecurring ? "" : "&recurring=exclude"
 const cellLink = (categoryId: number, month: string) =>
   `/transactions?category=${categoryId}&month=${month}${recurringParam}`
@@ -82,7 +82,6 @@ const averageLink = (categoryId: number) =>
     : `/transactions?category=${categoryId}${recurringParam}`
 const money = (cents: number | undefined) =>
   cents ? formatMoney(cents, { whole: true }) : "—"
-// Month headers carry the year where it changes, like the chart's axis.
 const headerMonth = (month: string, index: number) =>
   index === 0 || month.endsWith("-01")
     ? `${monthAbbreviation(month)} '${month.slice(2, 4)}`
@@ -224,7 +223,6 @@ const ranges = [
                       categoryFill(category.color),
                     ]}
                     style={{
-                      // Each bar is its share of all spending, matching the percent beside it.
                       width: `${(table.average > 0 ? (category.average / table.average) * 100 : 0).toFixed(1)}%`,
                     }}
                   />
@@ -361,8 +359,6 @@ const ranges = [
 </AppLayout>
 
 <script>
-  // Start the month-by-month table at its latest months, once fonts have set
-  // its width.
   const toLatest = () => {
     for (const wrapper of document.querySelectorAll("[data-scroll-end]")) {
       const scroller = wrapper.querySelector<HTMLElement>(

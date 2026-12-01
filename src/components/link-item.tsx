@@ -8,7 +8,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 
-/** An outlined item that links to another page, as one entry in an `ItemGroup`. */
 export function LinkItem({
   href,
   title,

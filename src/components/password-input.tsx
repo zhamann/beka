@@ -8,7 +8,6 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 
-/** A password field with a button to show what's typed. */
 export function PasswordInput(
   props: Omit<React.ComponentProps<typeof InputGroupInput>, "type">
 ) {

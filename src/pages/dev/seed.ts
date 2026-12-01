@@ -1,16 +1,13 @@
 import type { APIRoute } from "astro"
 
-import { loadSeed, type Seed } from "@/server/seed"
+import { loadSeed, readSeed } from "@/server/seed"
 
-/**
- * Loads a seed file into the database, for `bun seed`. Only the dev server
- * has it; production builds answer 404.
- */
-export const POST: APIRoute = async ({ request, url }) => {
+export const POST: APIRoute = ({ url }) => {
   if (!import.meta.env.DEV) return new Response("Not found", { status: 404 })
-  const seed = (await request.json()) as Seed
+  const file = url.searchParams.get("file")
+  if (!file) return new Response("Name a seed with ?file=", { status: 400 })
   try {
-    const result = loadSeed(seed, {
+    const result = loadSeed(readSeed(file), {
       replace: url.searchParams.get("replace") === "1",
     })
     return Response.json(result)

@@ -1,3 +1,4 @@
+import { z } from "astro/zod"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
 import {
@@ -15,13 +16,22 @@ const config = {
 
 const tick = { fill: "var(--muted-foreground)", fontSize: 14 }
 
-/** An account's recorded balances over time, oldest on the left. */
+const balancePoint = z.object({ asOf: z.string() })
+
+function amount(value: unknown) {
+  return (
+    <span className="font-medium tabular-nums">
+      {formatMoney(Number(value))}
+    </span>
+  )
+}
+
 export function BalanceChart({
   balances,
 }: {
   balances: { asOf: string; amount: number }[]
 }) {
-  const points = [...balances].sort((a, b) => a.asOf.localeCompare(b.asOf))
+  const points = balances.toSorted((a, b) => a.asOf.localeCompare(b.asOf))
   return (
     <ChartContainer config={config} className="aspect-auto h-48 w-full">
       <LineChart
@@ -53,15 +63,10 @@ export function BalanceChart({
             <ChartTooltipContent
               labelFormatter={(_, payload) =>
                 formatDate(
-                  (payload?.[0]?.payload as { asOf?: string } | undefined)
-                    ?.asOf ?? ""
+                  balancePoint.safeParse(payload?.[0]?.payload).data?.asOf ?? ""
                 )
               }
-              formatter={(value) => (
-                <span className="font-medium tabular-nums">
-                  {formatMoney(Number(value))}
-                </span>
-              )}
+              formatter={amount}
             />
           }
         />

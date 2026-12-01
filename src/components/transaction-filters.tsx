@@ -12,11 +12,6 @@ interface Option {
   name: string
 }
 
-/**
- * Search and filter menus for Transactions. Menus apply as soon as they
- * change; on phones they fold behind a Filters button. Range and recurring
- * filters that came from another page ride along as hidden fields.
- */
 export function TransactionFilters({
   search,
   month,
@@ -34,7 +29,6 @@ export function TransactionFilters({
   months: string[]
   categories: Option[]
   accounts: Option[]
-  /** Other filters to keep, by query parameter. */
   hidden: Record<string, string>
 }) {
   const form = useRef<HTMLFormElement>(null)
@@ -130,7 +124,6 @@ export function TransactionFilters({
         </Button>
       </div>
       <div className="flex flex-col gap-2 @5xl:w-[36rem]">
-        {/* Folded on phones only; CSS hides it, so it never flashes open. */}
         <div
           id={menusId}
           className={cn(

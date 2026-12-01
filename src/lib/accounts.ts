@@ -1,4 +1,3 @@
-/** Account kinds, in the order they're listed. */
 export const ACCOUNT_KINDS = [
   "checking",
   "savings",
@@ -23,25 +22,17 @@ export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
   credit_card: "Credit card",
 }
 
-/** Kinds whose balance is money owed rather than money held. */
 export const DEBT_KINDS: readonly AccountKind[] = ["loan", "credit_card"]
 
 export const isDebt = (kind: AccountKind) => DEBT_KINDS.includes(kind)
 
-/**
- * Days before an account's balance counts as out of date. Property (a home, a
- * car) is valued now and then, so it gets at least a year.
- */
 export const staleAfterDays = (kind: AccountKind, days: number) =>
   kind === "asset" ? Math.max(days, 365) : days
 
-/** Groups on the Accounts page; loans and cards have their own pages. */
 export const ACCOUNT_GROUPS: {
   title: string
   description: string
-  /** What the group says before it has accounts. */
   empty: string
-  /** Its add button's label. */
   add: string
   kinds: AccountKind[]
 }[] = [

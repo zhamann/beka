@@ -3,7 +3,6 @@ import { useId } from "react"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 
-/** A switch that turns a page's option on or off by going to `href`. */
 export function LinkSwitch({
   label,
   checked,
@@ -11,7 +10,6 @@ export function LinkSwitch({
 }: {
   label: string
   checked: boolean
-  /** The page with the option flipped. */
   href: string
 }) {
   const id = useId()

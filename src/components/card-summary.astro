@@ -9,7 +9,6 @@ interface Props {
 }
 
 const { card } = Astro.props
-/** A bonus's quarter, cap, and condition, the fine print worth seeing up front. */
 const bonusNote = (bonus: Card["bonuses"][number]) =>
   [
     bonus.year !== null && `Q${bonus.quarter} ${bonus.year}`,

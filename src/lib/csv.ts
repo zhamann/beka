@@ -1,4 +1,3 @@
-/** Parses CSV text (RFC 4180: quoted fields, doubled quotes, CRLF or LF) into rows. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
@@ -32,7 +31,6 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((value) => value.trim() !== ""))
 }
 
-/** Quotes a value for CSV when it needs it. */
 export function csvField(value: string | number): string {
   const text = String(value)
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text

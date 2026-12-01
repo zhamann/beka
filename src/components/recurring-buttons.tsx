@@ -26,7 +26,6 @@ import type { RecurringPayment } from "@/server/recurring"
 
 type Kind = "suggestion" | "overdue" | "active" | "ended"
 
-/** The quick decisions on a recurring payment, by where it's listed. */
 export function RecurringButtons({
   id,
   kind,
@@ -34,7 +33,6 @@ export function RecurringButtons({
 }: {
   id: number
   kind: Kind
-  /** The payment's name, for its toast. */
   name?: string
 }) {
   const [pending, startTransition] = useTransition()
@@ -129,10 +127,6 @@ export function RecurringButtons({
   )
 }
 
-/**
- * One menu for a payment's row on Recurring: edit or end it, or, for a card's
- * annual fee, go to the card where the fee is set.
- */
 export function RecurringRowMenu({
   payment,
   categories,

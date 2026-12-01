@@ -45,7 +45,7 @@ const deduction = (overrides: Partial<DeductionSetup>): DeductionSetup => ({
 })
 
 const first = (setup: JobSetup, birthYear: number | null = null) =>
-  simulateYear([setup], birthYear, 2026).paychecks[0]
+  simulateYear([setup], birthYear, 2026).paychecks[0]!
 
 describe("pay dates", () => {
   it("moves twice-monthly paydays to the previous business day", () => {
@@ -55,7 +55,6 @@ describe("pay dates", () => {
       2026
     )
     expect(dates).toHaveLength(24)
-    // Dates the export shows deposits on.
     for (const date of [
       "2026-01-30",
       "2026-02-13",
@@ -107,9 +106,7 @@ describe("pay dates", () => {
     ]) {
       expect(holidays).toContain(date)
     }
-    // July 4, 2026 is a Saturday and isn't moved.
     expect(holidays).not.toContain("2026-07-03")
-    // July 4, 2027 is a Sunday, observed Monday.
     expect(bankHolidays(2027)).toContain("2027-07-05")
   })
 
@@ -124,7 +121,6 @@ describe("paychecks", () => {
   it("withholds federal tax with the 2026 percentage method", () => {
     expect(first(job())).toMatchObject({
       gross: 2_500_00,
-      // ($60,000 − $8,600) in the 12% row: $1,240 + 12% × $31,500 = $5,020 ÷ 24
       taxes: {
         federal: 209_17,
         socialSecurity: 155_00,
@@ -153,7 +149,6 @@ describe("paychecks", () => {
         stateTax: { mode: "percent", value: 4, bonusPercent: null },
       })
     )
-    // Income tax wages $4,600: ($110,400 − $12,900) → $2,480 + 12% × $53,400 = $8,888 ÷ 24
     expect(check.taxes).toEqual({
       federal: 370_33,
       socialSecurity: 303_80,
@@ -173,7 +168,7 @@ describe("paychecks", () => {
     })
     const total = (birthYear: number | null) =>
       simulateYear([setup], birthYear, 2026).paychecks.reduce(
-        (sum, p) => sum + p.pretax[0].amount,
+        (sum, p) => sum + p.pretax[0]!.amount,
         0
       )
     expect(total(null)).toBe(24_500_00)
@@ -184,7 +179,7 @@ describe("paychecks", () => {
       pretax: [{ amount: 2_000_00 }],
       limited: ["401(k)"],
     })
-    expect(checks[10].pretax[0].amount).toBe(0)
+    expect(checks[10]!.pretax[0]!.amount).toBe(0)
   })
 
   it("shares the 401(k) limit across a person's jobs", () => {
@@ -199,7 +194,7 @@ describe("paychecks", () => {
       deductions: [deduction({ value: 50 })],
     })
     const total = simulateYear([a, b], null, 2026).paychecks.reduce(
-      (sum, p) => sum + p.pretax[0].amount,
+      (sum, p) => sum + p.pretax[0]!.amount,
       0
     )
     expect(total).toBe(24_500_00)
@@ -227,14 +222,13 @@ describe("paychecks", () => {
       2026
     )
     const employee = result.paychecks.reduce(
-      (sum, p) => sum + p.pretax[0].amount,
+      (sum, p) => sum + p.pretax[0]!.amount,
       0
     )
     const employer = result.paychecks.reduce(
-      (sum, p) => sum + p.employer[0].amount,
+      (sum, p) => sum + p.employer[0]!.amount,
       0
     )
-    // Employer money goes in first each check, so it keeps flowing as the limit nears.
     expect(employer).toBe(18 * 50_00)
     expect(employee + employer).toBe(4_400_00)
   })
@@ -269,10 +263,10 @@ describe("paychecks", () => {
     )
     const january = result.paychecks.filter((p) => p.date.startsWith("2026-01"))
     expect(january).toHaveLength(2)
-    const [regular, withBonus] = january
+    const regular = january[0]!
+    const withBonus = january[1]!
     expect(withBonus).toMatchObject({ regular: 2_500_00, bonus: 1_000_00 })
-    // The bonus adds $100 of 401(k), 22% on the other $900, and 7.65% payroll tax.
-    expect(withBonus.pretax[0].amount - regular.pretax[0].amount).toBe(100_00)
+    expect(withBonus.pretax[0]!.amount - regular.pretax[0]!.amount).toBe(100_00)
     expect(withBonus.taxes.federal - regular.taxes.federal).toBe(198_00)
     expect(withBonus.net - regular.net).toBe(
       1_000_00 - 100_00 - 198_00 - 62_00 - 14_50

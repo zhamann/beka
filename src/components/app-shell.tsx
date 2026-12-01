@@ -11,14 +11,17 @@ import {
 } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { reloadWith, takeFlash } from "@/lib/reload"
+import { reloadWith, takeFlash, type Undo } from "@/lib/reload"
 
-type Action = (input: unknown) => Promise<{ error?: { message: string } }>
+const undoActions = {
+  undoImport: actions.undoImport,
+  restartRecurring: actions.restartRecurring,
+  restoreSuggestion: actions.restoreSuggestion,
+}
 
-async function runUndo({ action, input }: { action: string; input: unknown }) {
-  const call = (actions as unknown as Record<string, Action>)[action]
+async function runUndo({ action, input }: Undo) {
   try {
-    const { error } = await call(input)
+    const { error } = await undoActions[action](input)
     if (error) toast.error(error.message)
     else reloadWith("Undone")
   } catch {
@@ -26,7 +29,6 @@ async function runUndo({ action, input }: { action: string; input: unknown }) {
   }
 }
 
-/** Shows the message a change left before the page reloaded, with its Undo. */
 function Flash() {
   useEffect(() => {
     const flash = takeFlash()
@@ -43,10 +45,6 @@ function Flash() {
   return null
 }
 
-/**
- * Starts tablets with the sidebar folded to icons, so pages get the width;
- * once someone opens or closes it, their choice is kept in a cookie.
- */
 function NarrowDefault({ remembered }: { remembered: boolean }) {
   const { setOpen } = useSidebar()
   useEffect(() => {
@@ -55,10 +53,6 @@ function NarrowDefault({ remembered }: { remembered: boolean }) {
   return null
 }
 
-/**
- * The layout every page renders inside: the sidebar on tablets and desktops,
- * a tab bar along the bottom on phones.
- */
 export function AppShell({
   path,
   sidebarOpen,
@@ -68,9 +62,7 @@ export function AppShell({
 }: {
   path: string
   sidebarOpen: boolean
-  /** Whether someone has opened or closed the sidebar on this device. */
   sidebarRemembered: boolean
-  /** Whether a household password is set, so there's a session to end. */
   canSignOut: boolean
   children?: React.ReactNode
 }) {

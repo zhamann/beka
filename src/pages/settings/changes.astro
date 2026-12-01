@@ -27,7 +27,6 @@ import { getDatabase } from "@/server/database"
 import { parseId } from "@/server/params"
 
 const beforeId = parseId(Astro.url.searchParams.get("before"))
-/** The local day a timestamp falls on, `YYYY-MM-DD`. */
 const day = (at: string | undefined) => {
   if (!at) return undefined
   const date = new Date(at)

@@ -3,52 +3,49 @@ import { actions } from "astro:actions"
 import { useId, useState, type ReactElement } from "react"
 
 import { ConfirmDelete } from "@/components/confirm-delete"
-import { FormDialog, resetOnClose } from "@/components/form-dialog"
+import {
+  FormDialog,
+  resetOnClose,
+  type Closable,
+} from "@/components/form-dialog"
 import { SelectField, TextField } from "@/components/form-fields"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { today } from "@/lib/dates"
-import { number, optionalId, optionalNumber, text } from "@/lib/form"
+import { number, optionalId, optionalNumber, text, oneOf } from "@/lib/form"
 import { centsToInput } from "@/lib/money"
-import { FREQUENCIES, FREQUENCY_LABELS, type Frequency } from "@/lib/recurring"
+import { FREQUENCIES, FREQUENCY_LABELS } from "@/lib/recurring"
 import type { AccountKind } from "@/lib/accounts"
 import type { Account } from "@/server/accounts"
 import type { Category } from "@/server/categories"
 import type { RecurringPayment } from "@/server/recurring"
 import type { Transaction } from "@/server/transactions"
 
-/** The signed dollars from an amount field and a money in/out choice. */
 function signedAmount(form: FormData): number {
   const amount = optionalNumber(form, "amount")
   if (amount === null) return NaN
   return text(form, "direction") === "in" ? Math.abs(amount) : -Math.abs(amount)
 }
 
-const EVERYDAY: AccountKind[] = ["checking", "savings", "credit_card"]
+const EVERYDAY = new Set<AccountKind>(["checking", "savings", "credit_card"])
 
-/**
- * Accounts a transaction can be in: checking, savings, and cards first, then
- * the rest. Archived accounts only show when the transaction is already in one.
- */
+const option = (group: string) => (a: Account) => ({
+  value: a.id,
+  label: a.archivedAt ? `${a.name} (archived)` : a.name,
+  group,
+})
+
 function accountOptions(accounts: Account[], current?: number) {
   const open = accounts.filter((a) => !a.archivedAt || a.id === current)
-  const option = (group: string) => (a: Account) => ({
-    value: a.id,
-    label: a.archivedAt ? `${a.name} (archived)` : a.name,
-    group,
-  })
   return [
     ...open
-      .filter((a) => EVERYDAY.includes(a.kind))
+      .filter((a) => EVERYDAY.has(a.kind))
       .map(option("Checking, savings, and cards")),
-    ...open
-      .filter((a) => !EVERYDAY.includes(a.kind))
-      .map(option("Other accounts")),
+    ...open.filter((a) => !EVERYDAY.has(a.kind)).map(option("Other accounts")),
   ]
 }
 
-/** Edits or deletes `transaction`, or adds one by hand when it's left out. */
 function TransactionDialogForm({
   transaction,
   accounts,
@@ -62,13 +59,11 @@ function TransactionDialogForm({
   transaction?: Transaction
   accounts: Account[]
   categories: Category[]
-  /** Active recurring payments this charge could belong to. */
   recurring: Pick<RecurringPayment, "id" | "name">[]
   trigger?: ReactElement
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  onClosed: () => void
-}) {
+} & Closable) {
   const currentRecurring =
     transaction?.recurringId == null ? "none" : `id:${transaction.recurringId}`
   const uncategorized = categories.find((c) => c.builtin)?.id
@@ -102,18 +97,18 @@ function TransactionDialogForm({
         }
         if (!transaction) return actions.createTransaction(fields)
         const choice = text(form, "recurring")
-        const recurring =
+        const recurringChoice =
           choice === currentRecurring
             ? undefined
             : choice === "none"
               ? null
               : choice.startsWith("id:")
                 ? Number(choice.slice(3))
-                : (choice.slice(4) as Frequency)
+                : oneOf(FREQUENCIES, choice.slice(4), "monthly")
         return actions.updateTransaction({
           id: transaction.id,
           ...fields,
-          recurring,
+          recurring: recurringChoice,
         })
       }}
       footer={
@@ -143,7 +138,8 @@ function TransactionDialogForm({
             variant="outline"
             value={[direction]}
             onValueChange={(value: string[]) => {
-              if (value[0]) setDirection(value[0] as "in" | "out")
+              if (value[0])
+                setDirection(oneOf(["in", "out"], value[0], direction))
             }}
             className="w-full"
           >
@@ -237,7 +233,6 @@ function TransactionDialogForm({
   )
 }
 
-/** The Transactions page's button for adding one by hand. */
 export function AddTransactionButton(
   props: Omit<
     React.ComponentProps<typeof TransactionDialog>,

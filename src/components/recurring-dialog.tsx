@@ -5,14 +5,13 @@ import { ConfirmDelete } from "@/components/confirm-delete"
 import { FormDialog } from "@/components/form-dialog"
 import { SelectField, TextField } from "@/components/form-fields"
 import { Button } from "@/components/ui/button"
-import { optionalId, optionalNumber, text } from "@/lib/form"
+import { optionalId, optionalNumber, text, oneOf } from "@/lib/form"
 import { centsToInput } from "@/lib/money"
-import { FREQUENCIES, FREQUENCY_LABELS, type Frequency } from "@/lib/recurring"
+import { FREQUENCIES, FREQUENCY_LABELS } from "@/lib/recurring"
 import type { Account } from "@/server/accounts"
 import type { Category } from "@/server/categories"
 import type { RecurringPayment } from "@/server/recurring"
 
-/** Adds a recurring payment by hand, or edits `payment`. */
 export function RecurringDialog({
   payment,
   categories,
@@ -23,7 +22,6 @@ export function RecurringDialog({
   payment?: RecurringPayment
   categories: Category[]
   accounts: Account[]
-  /** Set these to open it from elsewhere, like a row's menu. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -60,10 +58,13 @@ export function RecurringDialog({
         const input = {
           name: text(form, "name"),
           merchant: text(form, "merchant"),
-          frequency: text(form, "frequency") as Frequency,
-          amountMode: (text(form, "amountMode") || "latest") as
-            "latest" | "average",
-          matchMode: (text(form, "matchMode") || "any") as "any" | "near",
+          frequency: oneOf(FREQUENCIES, text(form, "frequency"), "monthly"),
+          amountMode: oneOf(
+            ["latest", "average"],
+            text(form, "amountMode"),
+            "latest"
+          ),
+          matchMode: oneOf(["any", "near"], text(form, "matchMode"), "any"),
           manualAmount: optionalNumber(form, "manualAmount"),
           anchorDate: text(form, "anchorDate") || null,
           categoryId: optionalId(form, "categoryId"),

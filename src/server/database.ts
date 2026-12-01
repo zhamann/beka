@@ -2,8 +2,11 @@ import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
-// Each file is applied once, in filename order; the count applied is stored in
-// SQLite's `user_version`. Never edit a migration after it has shipped.
+import { z } from "astro/zod"
+
+import { readConfig } from "./config"
+
+// WARNING: never edit a migration after it ships; add a new file instead.
 const migrations = Object.entries(
   import.meta.glob<string>("./migrations/*.sql", {
     query: "?raw",
@@ -11,7 +14,7 @@ const migrations = Object.entries(
     eager: true,
   })
 )
-  .sort(([a], [b]) => a.localeCompare(b))
+  .toSorted(([a], [b]) => a.localeCompare(b))
   .map(([, sql]) => sql)
 
 export function openDatabase(path: string): DatabaseSync {
@@ -24,10 +27,18 @@ export function openDatabase(path: string): DatabaseSync {
   return db
 }
 
+export const jsonColumn = z
+  .string()
+  .transform((text): unknown => JSON.parse(text))
+
+export const sqliteBoolean = z.number().transform((flag) => flag === 1)
+
+export const userVersion = z.object({ user_version: z.number() })
+
 function migrate(db: DatabaseSync) {
-  const { user_version: applied } = db.prepare("PRAGMA user_version").get() as {
-    user_version: number
-  }
+  const { user_version: applied } = userVersion.parse(
+    db.prepare("PRAGMA user_version").get()
+  )
 
   for (const [index, sql] of migrations.entries()) {
     if (index < applied) continue
@@ -40,7 +51,6 @@ function migrate(db: DatabaseSync) {
 
 let savepoints = 0
 
-/** Runs `run` atomically. Nested calls use savepoints inside the outer one. */
 export function transaction<T>(db: DatabaseSync, run: () => T): T {
   const nested = db.isTransaction
   const savepoint = `nested_${++savepoints}`
@@ -58,38 +68,39 @@ export function transaction<T>(db: DatabaseSync, run: () => T): T {
 }
 
 let shared: DatabaseSync | undefined
+let chosenDataDir: string | undefined
 
-/** The folder the app keeps its data in: `DATA_DIR`, or `./data`. */
 export function dataDir(): string {
-  return process.env.DATA_DIR ?? "data"
+  return chosenDataDir ?? readConfig().dataDir
+}
+
+export function useDataDir(dir: string) {
+  closeDatabase()
+  chosenDataDir = dir
 }
 
 export function databasePath(): string {
   return join(dataDir(), "beka.db")
 }
 
-/** The app's database, stored in `DATA_DIR` (default `./data`). */
 export function getDatabase(): DatabaseSync {
-  if (!shared) {
-    shared = openDatabase(databasePath())
-    onOpen.forEach((listener) => listener(shared!))
-  }
-  return shared
+  if (shared) return shared
+  const opened = openDatabase(databasePath())
+  shared = opened
+  onOpen.forEach((listener) => listener(opened))
+  return opened
 }
 
 const onOpen: ((db: DatabaseSync) => void)[] = []
 
-/** Runs `listener` whenever the app's database opens, like after a restore. */
 export function whenDatabaseOpens(listener: (db: DatabaseSync) => void) {
   onOpen.push(listener)
   if (shared) listener(shared)
 }
 
-/** Closes the app's database so its file can be replaced; the next `getDatabase` reopens it. */
 export function closeDatabase() {
   shared?.close()
   shared = undefined
 }
 
-/** How many migrations this version has, which is the newest `user_version` it can open. */
 export const SCHEMA_VERSION = migrations.length

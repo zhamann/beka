@@ -12,7 +12,6 @@ const actionCodes: Record<BekaErrorCode, ActionErrorCode> = {
   "data-full": "CONTENT_TOO_LARGE",
 }
 
-/** Runs a server call, reporting rule violations as action errors. */
 export function run<T>(work: (db: DatabaseSync) => T): T {
   try {
     return work(getDatabase())

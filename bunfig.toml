@@ -1,62 +1,105 @@
-# Vite loads .env files itself. Bun loading them too would put local settings into
-# tests and scripts.
 env = false
 
 [install]
-# Only install versions published at least 24 hours ago.
-minimumReleaseAge = 86_400
-# A package can import only what it declares.
+minimumReleaseAge = 86400
 linker = "isolated"
 
 [lint]
-maxWarnings = 0
 typeAware = true
-# shadcn CLI output stays as generated.
+maxWarnings = 0
 ignorePatterns = ["/.astro/", "/dist/", "/src/components/ui/", "/src/hooks/use-mobile.ts"]
 
 [lint.categories]
 correctness = "error"
+suspicious = "error"
+perf = "error"
 
 [lint.rules]
-# The rest of ESLint's, typescript-eslint's, and react-hooks' recommended rules.
-no-case-declarations = "error"
-no-empty = "error"
-no-octal = "error"
-no-prototype-builtins = "error"
-no-regex-spaces = "error"
-no-unexpected-multiline = "error"
-no-useless-assignment = "error"
-no-var = "error"
-prefer-const = "error"
-prefer-rest-params = "error"
-prefer-spread = "error"
-preserve-caught-error = "error"
+"jsx-a11y/prefer-tag-over-role" = "off"
+"jsx-a11y/control-has-associated-label" = "off"
+"jsx-a11y/label-has-associated-control" = ["error", { controlComponents = ["Checkbox"], depth = 3 }]
+"react-perf/*" = "off"
+"no-underscore-dangle" = "off"
+"@typescript-eslint/consistent-return" = "off"
+"bun/no-restricted-text" = ["error", { patterns = [{ pattern = '^(?!(?://|/\*)[\s*!]*(?:WARNING:|eslint-|oxlint-|@ts-|prettier-ignore|[@#]__PURE__|/\s*<reference))[\s\S]', in = ["comments"], message = "Remove this comment; express meaning in code and rationale in the PR. Keep tool directives and single-line WARNING: comments for dangerous recurring footguns." }] }]
+"max-lines" = ["warn", { max = 500, skipBlankLines = false, skipComments = false }]
+"no-restricted-syntax" = ["error", { selector = 'CallExpression[callee.property.name="catch"] > :function[body.type="BlockStatement"][body.body.length=0]', message = "Don't swallow a rejection; handle it or let it fail." }]
+"no-case-declarations" = "error"
+"no-constant-binary-expression" = ["error", { allowLiteralToggle = false }]
+"no-empty" = ["error", { allowEmptyCatch = false }]
+"no-empty-pattern" = ["error", { allowObjectPatternsAsParameters = false }]
+"no-fallthrough" = ["error", { commentPattern = "(?i:falls?\\s?through)" }]
+"no-irregular-whitespace" = ["error", { skipStrings = true, skipComments = false, skipTemplates = false, skipJSXText = false, skipRegExps = false }]
+"no-loss-of-precision" = ["error", { ignoreDecimals = false }]
+"no-octal" = "error"
+"no-prototype-builtins" = "error"
+"no-regex-spaces" = "error"
+"no-unused-private-class-members" = "error"
+"no-useless-assignment" = "error"
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"react-hooks/unsupported-syntax" = "error"
+"react-hooks/config" = "error"
+"react-hooks/gating" = "error"
 "@typescript-eslint/ban-ts-comment" = "error"
 "@typescript-eslint/no-array-constructor" = "error"
 "@typescript-eslint/no-empty-object-type" = "error"
 "@typescript-eslint/no-explicit-any" = "error"
-"@typescript-eslint/no-require-imports" = "error"
-"@typescript-eslint/no-unnecessary-type-constraint" = "error"
-"@typescript-eslint/no-unsafe-function-type" = "error"
-"react-hooks/config" = "error"
-"react-hooks/gating" = "error"
-"react-hooks/rules-of-hooks" = "error"
-"react-hooks/unsupported-syntax" = "error"
-
-# These are looser in Bun than in ESLint by default.
-no-constant-binary-expression = ["error", { allowLiteralToggle = false }]
-no-empty-pattern = ["error", { allowObjectPatternsAsParameters = false }]
-no-fallthrough = ["error", { commentPattern = "falls?\\s?through" }]
-no-irregular-whitespace = ["error", { skipComments = false, skipJSXText = false, skipRegExps = false, skipTemplates = false }]
-no-loss-of-precision = ["error", { ignoreDecimals = false }]
 "@typescript-eslint/no-namespace" = ["error", { allowDeclarations = false }]
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
 "@typescript-eslint/no-unused-expressions" = ["error", { allowShortCircuit = false, allowTernary = false }]
-"@typescript-eslint/no-unused-vars" = ["error", { varsIgnorePattern = "(?!)", argsIgnorePattern = "(?!)", caughtErrorsIgnorePattern = "(?!)", destructuredArrayIgnorePattern = "(?!)", ignoreRestSiblings = false }]
+"@typescript-eslint/no-unused-vars" = ["error", { argsIgnorePattern = "(?!)", varsIgnorePattern = "(?!)", caughtErrorsIgnorePattern = "(?!)", destructuredArrayIgnorePattern = "(?!)", ignoreRestSiblings = false }]
 
-# Correctness rules the code doesn't pass yet.
-"jsx-a11y/click-events-have-key-events" = "off"
-"jsx-a11y/control-has-associated-label" = "off"
-"jsx-a11y/label-has-associated-control" = "off"
-"jsx-a11y/no-noninteractive-element-interactions" = "off"
-"jsx-a11y/prefer-tag-over-role" = "off"
-"vitest/require-to-throw-message" = "off"
+[[lint.overrides]]
+files = ["**/*.test.ts", "**/*.test.tsx"]
+
+[lint.overrides.rules]
+"@typescript-eslint/no-unsafe-type-assertion" = "off"
+"@typescript-eslint/require-await" = "off"
+"vitest/expect-expect" = "error"
+"vitest/no-commented-out-tests" = "error"
+"vitest/no-conditional-expect" = "error"
+"vitest/no-conditional-tests" = "error"
+"vitest/no-disabled-tests" = "error"
+"vitest/no-focused-tests" = "error"
+"vitest/no-standalone-expect" = "error"
+"vitest/prefer-snapshot-hint" = "error"
+"vitest/require-to-throw-message" = "error"
+"vitest/valid-describe-callback" = "error"
+"vitest/valid-expect" = "error"
+"vitest/valid-expect-in-promise" = "error"
+"vitest/valid-title" = "error"
+"vitest/warn-todo" = "error"
+"no-restricted-syntax" = ["error",
+  { selector = 'CallExpression[callee.property.name="catch"] > :function[body.type="BlockStatement"][body.body.length=0]', message = "Don't swallow a rejection; handle it or let it fail." },
+  { selector = 'CallExpression[callee.name="setTimeout"]', message = "Don't wait a fixed time in a test; await the operation or an event it emits." },
+  { selector = 'CallExpression[callee.object.name="Bun"][callee.property.name="sleep"]', message = "Don't wait a fixed time in a test; await the operation or an event it emits." },
+  { selector = 'CallExpression[callee.property.name=/^mock(Implementation|ReturnValue|ResolvedValue|RejectedValue)(Once)?$/]', message = "Don't replace behavior; use the real implementation and MSW for the network. Spies only observe." },
+  { selector = 'CallExpression[callee.object.name="vi"][callee.property.name="fn"][arguments.length>0]', message = "Don't replace behavior; use the real implementation and MSW for the network. Spies only observe." },
+  { selector = 'CallExpression[callee.object.name="vi"][callee.property.name=/^(mock|doMock|stubGlobal|stubEnv|setConfig|useFakeTimers)$/]', message = "Don't replace modules, globals, settings or time; use the real implementation and MSW for the network." },
+  { selector = 'AssignmentExpression[left.object.name="globalThis"]', message = "Don't replace globals in a test; use the real implementation and MSW for the network." },
+  { selector = 'CallExpression[callee.name=/^(test|it)$/][arguments.length>2]', message = "Don't raise a test's timeout; fix what makes it slow." },
+  { selector = 'CallExpression[callee.name=/^(test|it|describe)$/] > ObjectExpression > Property[key.name=/^(retry|repeats|timeout)$/]', message = "Don't retry a flaky test or raise its timeout; fix what makes it flaky or slow." },
+  { selector = 'CallExpression[callee.property.name="listen"][arguments.length=0]', message = "Start MSW with onUnhandledRequest: \"error\" (msw 2) or onUnhandledFrame: \"error\" (msw 3), so a request without a handler fails the test." },
+  { selector = 'CallExpression[callee.property.name=/^(listen|start)$/] > ObjectExpression:not(:has(Property[key.name=/^onUnhandled(Request|Frame)$/][value.value="error"]))', message = "Start MSW with onUnhandledRequest: \"error\" (msw 2) or onUnhandledFrame: \"error\" (msw 3), so a request without a handler fails the test." },
+]
+"no-restricted-properties" = ["error", { object = "process", property = "env", message = "Pass settings in instead of reading or changing process.env in a test." }]
+
+[[lint.overrides]]
+files = ["src/components/card-dialog.tsx"]
+rules = { "max-lines" = ["warn", { max = 561, skipBlankLines = false, skipComments = false }] }
+
+[[lint.overrides]]
+files = ["src/components/import-uploader.tsx"]
+rules = { "max-lines" = ["warn", { max = 700, skipBlankLines = false, skipComments = false }] }
+
+[[lint.overrides]]
+files = ["src/components/job-dialog.tsx"]
+rules = { "max-lines" = ["warn", { max = 1148, skipBlankLines = false, skipComments = false }] }
+
+[[lint.overrides]]
+files = ["src/server/recurring.ts"]
+rules = { "max-lines" = ["warn", { max = 780, skipBlankLines = false, skipComments = false }] }

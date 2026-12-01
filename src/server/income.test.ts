@@ -122,7 +122,9 @@ describe("income", () => {
     const robin = createMember(db, { name: "Robin", birthYear: null })
     const checking = account("Checking")
     createJob(db, jobInput(robin.id, checking.id))
-    expect(() => deleteMember(db, robin.id)).toThrow()
+    expect(() => deleteMember(db, robin.id)).toThrow(
+      "Move or delete Robin's income"
+    )
     expect(() => deleteAccount(db, checking.id)).toThrow("Archive it instead")
   })
 })

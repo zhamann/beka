@@ -5,12 +5,12 @@ import {
   ACCOUNT_KIND_LABELS,
   SUBTYPE_SUGGESTIONS,
   type AccountKind,
+  ACCOUNT_KINDS,
 } from "@/lib/accounts"
-import { optionalId, text } from "@/lib/form"
+import { oneOf, optionalId, text } from "@/lib/form"
 import type { Account } from "@/server/accounts"
 import type { Member } from "@/server/household"
 
-/** The details every account shares, for account, loan, and card forms. */
 export function AccountFields({
   account,
   kinds,
@@ -18,13 +18,14 @@ export function AccountFields({
   namePlaceholder,
 }: {
   account?: Account
-  /** The kinds this form can choose between; one kind hides the choice. */
   kinds: readonly AccountKind[]
   members: Member[]
   namePlaceholder?: string
 }) {
   const listId = useId()
-  const [kind, setKind] = useState<AccountKind>(account?.kind ?? kinds[0])
+  const [kind, setKind] = useState<AccountKind>(
+    account?.kind ?? kinds[0] ?? "checking"
+  )
   const suggestions = SUBTYPE_SUGGESTIONS[kind] ?? []
 
   return (
@@ -41,7 +42,7 @@ export function AccountFields({
           name="kind"
           label="Type"
           value={kind}
-          onChange={(event) => setKind(event.target.value as AccountKind)}
+          onChange={(event) => setKind(oneOf(kinds, event.target.value, kind))}
           options={kinds.map((value) => ({
             value,
             label: ACCOUNT_KIND_LABELS[value],
@@ -106,11 +107,10 @@ export function NotesField({ account }: { account?: Account }) {
   )
 }
 
-/** Reads `AccountFields` and `NotesField` from a submitted form. */
 export function readAccountFields(form: FormData) {
   return {
     name: text(form, "name"),
-    kind: text(form, "kind") as AccountKind,
+    kind: oneOf(ACCOUNT_KINDS, text(form, "kind"), "checking"),
     subtype: text(form, "subtype"),
     institution: text(form, "institution"),
     last4: text(form, "last4"),

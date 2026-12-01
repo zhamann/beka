@@ -9,7 +9,11 @@ import {
   readAccountFields,
 } from "@/components/account-fields"
 import { BalanceFields, readBalance } from "@/components/balance-fields"
-import { FormDialog, resetOnClose } from "@/components/form-dialog"
+import {
+  FormDialog,
+  resetOnClose,
+  type Closable,
+} from "@/components/form-dialog"
 import { MoneyInput, SelectField, TextField } from "@/components/form-fields"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +36,7 @@ import {
   type RewardsCurrency,
 } from "@/lib/cards"
 import { today } from "@/lib/dates"
-import { optionalNumber } from "@/lib/form"
+import { optionalNumber, oneOf } from "@/lib/form"
 import { centsToInput } from "@/lib/money"
 import type { Card, RewardCategory } from "@/server/cards"
 import type { Member } from "@/server/household"
@@ -44,11 +48,9 @@ interface BonusRow {
   cap: string
   capPeriod: CapPeriod
   condition: string
-  /** "" for always, or "2026-4" for a rotating quarter. */
   when: string
 }
 
-/** A control with a small visible label above it, for rows of short fields. */
 function Labeled({
   label,
   className,
@@ -79,7 +81,6 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 
 let nextKey = 0
 
-/** The current quarter and the next three, for rotating categories. */
 function upcomingQuarters(): { value: string; label: string }[] {
   let { year, quarter } = quarterOf(today())
   return Array.from({ length: 4 }, () => {
@@ -96,7 +97,6 @@ function upcomingQuarters(): { value: string; label: string }[] {
 const toNumber = (value: string) =>
   value.trim() === "" ? null : Number(value.replace(/[$,%\s]/g, ""))
 
-/** Adds a credit card with its rewards, or edits `card`. */
 function CardDialogForm({
   card,
   members,
@@ -108,8 +108,7 @@ function CardDialogForm({
   members: Member[]
   rewardCategories: RewardCategory[]
   trigger: ReactElement
-  onClosed: () => void
-}) {
+} & Closable) {
   const ids = useId()
   const [currency, setCurrency] = useState<RewardsCurrency>(
     card?.rewardsCurrency ?? "cash"
@@ -144,7 +143,6 @@ function CardDialogForm({
       })) ?? []
   )
   const quarters = upcomingQuarters()
-  // Keep a past rotating quarter selectable on cards that still have one.
   for (const bonus of bonuses) {
     if (bonus.when && !quarters.some((q) => q.value === bonus.when)) {
       const [year, quarter] = bonus.when.split("-")
@@ -223,7 +221,9 @@ function CardDialogForm({
             label="Earns"
             value={currency}
             onChange={(event) =>
-              setCurrency(event.target.value as RewardsCurrency)
+              setCurrency(
+                oneOf(REWARDS_CURRENCIES, event.target.value, currency)
+              )
             }
             options={REWARDS_CURRENCIES.map((value) => ({
               value,
@@ -337,7 +337,11 @@ function CardDialogForm({
                       value={row.capPeriod}
                       onChange={(event) =>
                         updateBonus(row.key, {
-                          capPeriod: event.target.value as CapPeriod,
+                          capPeriod: oneOf(
+                            CAP_PERIODS,
+                            event.target.value,
+                            "month"
+                          ),
                         })
                       }
                     >

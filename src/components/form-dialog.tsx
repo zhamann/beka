@@ -39,17 +39,13 @@ type FieldErrors = Record<string, string[] | undefined>
 
 const FieldErrorsContext = createContext<FieldErrors>({})
 
-/** The error the server reported for one field of the surrounding form. */
 export function useFieldError(name: string): string | undefined {
   return useContext(FieldErrorsContext)[name]?.[0]
 }
 
-/**
- * A dialog holding a form. `onSubmit` sends the form to an action; on success
- * the page reloads so it renders from the database and a toast confirms it,
- * and on failure the errors show beside their fields and the first one gets
- * focus. The title and buttons stay in view while a long form scrolls.
- */
+const TOGGLES =
+  "[role=switch], [role=checkbox], [aria-pressed], [data-slot=toggle-group-item], button[type=button]:not([data-slot=dialog-close])"
+
 export function FormDialog({
   title,
   description,
@@ -70,39 +66,34 @@ export function FormDialog({
   description?: string
   trigger?: ReactElement
   submitLabel: string
-  /** The toast shown once the page reloads. */
   successMessage?: string
   onSubmit: (form: FormData) => Promise<{ error?: ActionError }>
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
-  /** Extra buttons at the start of the footer, like Delete. */
   footer?: React.ReactNode
   wide?: boolean
-  /** A form of a field or two, which stays a card on phones. */
   compact?: boolean
-  /** Called once the dialog closes without saving, to reset its fields. */
   onClosed?: () => void
-  /**
-   * Whether errors show beside `TextField`s. Forms built from bare inputs show
-   * the message by the buttons and mark the input whose `name` matches.
-   */
   inlineErrors?: boolean
 }) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string>()
-  /** Problems the server found in forms built from bare inputs, by field path. */
   const [issues, setIssues] = useState<{ path: string; message: string }[]>([])
   const [attempt, setAttempt] = useState(0)
   const [pending, startTransition] = useTransition()
   const [innerOpen, setInnerOpen] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  /** Whether anything was typed or chosen since the dialog opened. */
   const dirty = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
   const errorId = `${useId()}-error`
+  const markToggles = (event: MouseEvent) => {
+    if (!(event.target instanceof Element)) return
+    const control = event.target.closest(TOGGLES)
+    if (control && !control.closest("[data-slot=collapsible-trigger]"))
+      dirty.current = true
+  }
 
-  // Mark every problem under its own field, then point to the first one.
   useEffect(() => {
     const form = formRef.current
     if (!attempt || !form) return
@@ -117,11 +108,6 @@ export function FormDialog({
     for (const note of form.querySelectorAll("[data-field-note]")) note.remove()
     let first = form.querySelector<HTMLElement>('[aria-invalid="true"]')
     issues.forEach((issue, index) => {
-      // The most specific control the path names: "w4.extraWithholding",
-      // then "w4", so a nested problem lands on its own field when it has one.
-      // A form may wrap its fields in a group the controls don't name, like
-      // "terms.bonuses.0.rate" for a control named "bonuses.0.rate", so
-      // leading segments can drop too.
       const parts = issue.path.split(".")
       let target: HTMLElement | null = null
       for (let start = 0; start < parts.length && !target; start++) {
@@ -136,13 +122,11 @@ export function FormDialog({
       target.setAttribute("aria-invalid", "true")
       target.setAttribute("data-marked-invalid", "")
       target.setAttribute("aria-describedby", noteId)
-      // Its label turns red too, like fields the server names directly.
       const field = target.closest("[data-slot=field]")
       if (field && !field.hasAttribute("data-invalid")) {
         field.setAttribute("data-invalid", "true")
         field.setAttribute("data-marked-field", "")
       }
-      // The message sits under its field, where the eye already is.
       const note = document.createElement("p")
       note.id = noteId
       note.dataset.fieldNote = ""
@@ -155,7 +139,6 @@ export function FormDialog({
       anchor.after(note)
       first ??= target
     })
-    // Open a folded section holding the field before pointing at it.
     const panel = first?.closest<HTMLElement>("[data-slot=collapsible-content]")
     if (panel && (panel.hidden || panel.hasAttribute("data-closed"))) {
       panel.parentElement
@@ -181,7 +164,6 @@ export function FormDialog({
           message: issue.message,
         }))
         setIssues(all)
-        // The footer sums up; each message also shows under its field.
         setFormError(
           all.length > 1
             ? `Fix the ${all.length} highlighted fields.`
@@ -189,8 +171,6 @@ export function FormDialog({
         )
       } else if (isInputError(error)) {
         setFieldErrors(error.fields)
-        // Top-level problems show beside their fields. Problems inside lists,
-        // like a card's bonus rows, are marked on the control named for them.
         const nested = error.issues
           .filter((issue) => issue.path.length > 1)
           .map((issue) => ({
@@ -232,15 +212,12 @@ export function FormDialog({
       <Dialog
         open={open ?? innerOpen}
         onOpenChange={(next) => {
-          // Closing with edits asks first, so a stray tap or Escape keeps them.
           if (!next && dirty.current && !pending) return setConfirmDiscard(true)
           setOpen(next)
         }}
       >
         {trigger && <DialogTrigger render={trigger} />}
         <DialogContent
-          // On touch screens focus the dialog, not its first field, so the
-          // keyboard doesn't cover the form before you've chosen what to change.
           initialFocus={(type) =>
             type === "touch"
               ? document.querySelector<HTMLElement>(
@@ -250,27 +227,19 @@ export function FormDialog({
           }
           className={cn(
             "flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0",
-            // Phones get full-screen forms, so fields aren't cut off at the
-            // footer; a form of a field or two stays a card.
             !compact &&
               "max-sm:h-svh max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none",
             wide && "sm:max-w-2xl"
           )}
         >
           <form
-            ref={formRef}
-            onChange={() => (dirty.current = true)}
-            onClick={(event) => {
-              // Switches, toggles, and row buttons change the form without a change event.
-              const control = (event.target as HTMLElement).closest(
-                "[role=switch], [role=checkbox], [aria-pressed], [data-slot=toggle-group-item], button[type=button]:not([data-slot=dialog-close])"
-              )
-              if (
-                control &&
-                !control.closest("[data-slot=collapsible-trigger]")
-              )
-                dirty.current = true
+            ref={(form) => {
+              formRef.current = form
+              if (!form) return
+              form.addEventListener("click", markToggles)
+              return () => form.removeEventListener("click", markToggles)
             }}
+            onChange={() => (dirty.current = true)}
             onSubmit={submit}
             className="flex min-h-0 flex-1 flex-col"
             noValidate
@@ -288,7 +257,6 @@ export function FormDialog({
             </div>
             <div className="grid gap-3 border-t px-6 py-4">
               {formError && <FieldError id={errorId}>{formError}</FieldError>}
-              {/* Cancel and Save share a row even on phones; Delete sits apart. */}
               <DialogFooter className="flex-row flex-wrap items-center justify-end">
                 {footer && (
                   <div className="max-sm:order-last max-sm:basis-full max-sm:border-t max-sm:pt-3 sm:mr-auto">
@@ -341,21 +309,19 @@ export function FormDialog({
   )
 }
 
-/**
- * Wraps a form dialog that keeps its fields in React state, so closing it
- * without saving starts the next open fresh instead of showing what was
- * discarded. The form gets `onClosed` to pass to its `FormDialog`.
- */
-export function resetOnClose<P extends { onClosed: () => void }>(
-  Form: React.ComponentType<P>
+export interface Closable {
+  onClosed: () => void
+}
+
+export function resetOnClose<P extends object>(
+  Form: React.ComponentType<P & Closable>
 ) {
-  return function Resettable(props: Omit<P, "onClosed">) {
+  return function Resettable(props: P) {
     const [key, setKey] = useState(0)
     return (
       <Form
         key={key}
-        {...(props as P)}
-        // After the closing animation, so the dialog doesn't vanish mid-fade.
+        {...props}
         onClosed={() => setTimeout(() => setKey((k) => k + 1), 200)}
       />
     )

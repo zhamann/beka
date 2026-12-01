@@ -1,20 +1,19 @@
 import { spawn } from "node:child_process"
 
+import { z } from "astro/zod"
+
 import { databasePath } from "../database"
 import { BekaError } from "../errors"
 
-/** The most rows `query_database` returns. */
 export const QUERY_ROW_LIMIT = 500
-/** How long a query may run before it's stopped. */
 export const QUERY_TIME_LIMIT = 5000
-/** The most JSON a query may send back. */
 const OUTPUT_LIMIT = 8 * 1024 * 1024
 
-/**
- * Runs in its own Node process, so a slow query can't hold up the server
- * and can be stopped. It opens the database read-only and lets SQLite
- * compile only reads: no ATTACH, VACUUM, writing PRAGMAs, or extensions.
- */
+const queryReply = z.union([
+  z.object({ error: z.string() }),
+  z.object({ rows: z.array(z.unknown()), truncated: z.boolean() }),
+])
+
 const RUNNER = `
 import { DatabaseSync, constants as c } from "node:sqlite"
 
@@ -73,7 +72,6 @@ process.stdout.write(
 )
 `
 
-/** Runs one read-only SQL query in its own process and returns its rows. */
 export function queryDatabase(
   sql: string,
   path = databasePath(),
@@ -120,12 +118,8 @@ export function queryDatabase(
       clearTimeout(timer)
       if (failure) return reject(failure)
       try {
-        const reply = JSON.parse(output) as {
-          rows: unknown[]
-          truncated: boolean
-          error?: string
-        }
-        if (reply.error) reject(new BekaError("invalid", reply.error))
+        const reply = queryReply.parse(JSON.parse(output))
+        if ("error" in reply) reject(new BekaError("invalid", reply.error))
         else resolve(reply)
       } catch {
         reject(new BekaError("invalid", "That query couldn't be run."))

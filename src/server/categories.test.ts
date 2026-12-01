@@ -31,7 +31,9 @@ describe("category colors", () => {
 
   it("gives a new category the color the fewest spending categories wear", () => {
     const counts = new Map<number, number>()
-    for (const c of listCategories(db).filter((c) => c.type === "spending"))
+    for (const c of listCategories(db).filter(
+      (category) => category.type === "spending"
+    ))
       counts.set(c.color, (counts.get(c.color) ?? 0) + 1)
     const fewest = CATEGORY_COLORS.map((c) => c.color).reduce((best, color) =>
       (counts.get(color) ?? 0) < (counts.get(best) ?? 0) ? color : best
@@ -76,6 +78,6 @@ describe("category colors", () => {
         hidden: false,
         color: 9,
       })
-    ).toThrow()
+    ).toThrow("CHECK constraint failed: color")
   })
 })

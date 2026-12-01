@@ -13,7 +13,7 @@ import {
 import { accountFields } from "./accounts"
 import { op } from "./operation"
 import { run } from "./run"
-import { dollars, id, isoDate, percent } from "./schemas"
+import { dollars, rowId, isoDate, percent } from "./schemas"
 
 const nonNegative = dollars.min(0, "Enter 0 or more.")
 const rate = z
@@ -113,7 +113,7 @@ export const cards = {
   updateCard: op({
     description:
       "Change a credit card's rewards, fees, or terms. Bonuses and credits are replaced by the lists given.",
-    input: cardAccount.extend({ id, terms: cardTerms }),
+    input: cardAccount.extend({ id: rowId, terms: cardTerms }),
     handler: ({ id, terms, ...input }) =>
       run((db) => updateCard(db, id, input, toTerms(terms))),
   }),
@@ -124,12 +124,12 @@ export const cards = {
   }),
   renameRewardCategory: op({
     description: "Rename a reward category.",
-    input: z.object({ id, name: categoryName }),
+    input: z.object({ id: rowId, name: categoryName }),
     handler: ({ id, name }) => run((db) => renameRewardCategory(db, id, name)),
   }),
   deleteRewardCategory: op({
     description: "Delete a reward category no card bonus uses.",
-    input: z.object({ id }),
+    input: z.object({ id: rowId }),
     handler: ({ id }) => run((db) => deleteRewardCategory(db, id)),
   }),
 }

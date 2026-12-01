@@ -1,7 +1,3 @@
-/**
- * The color theme the user picked in Settings, kept in a cookie so pages
- * render in that theme from the start. "system" follows the device.
- */
 export const THEMES = ["system", "light", "dark"] as const
 export type Theme = (typeof THEMES)[number]
 

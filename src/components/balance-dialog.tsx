@@ -7,7 +7,6 @@ import { isDebt } from "@/lib/accounts"
 import { optionalNumber, text } from "@/lib/form"
 import type { Account } from "@/server/accounts"
 
-/** Records a new balance for an account, keeping the old ones as history. */
 export function BalanceDialog({
   account,
   trigger,
@@ -16,7 +15,6 @@ export function BalanceDialog({
 }: {
   account: Account
   trigger: ReactElement
-  /** Set these to open it from elsewhere, like a link to the account. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {

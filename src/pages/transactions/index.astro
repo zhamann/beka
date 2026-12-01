@@ -71,7 +71,6 @@ const recurringOptions = listRecurring(db).map(({ id, name }) => ({ id, name }))
 const firstShown = (page - 1) * TRANSACTION_PAGE_SIZE + 1
 const lastShown = Math.min(page * TRANSACTION_PAGE_SIZE, total)
 
-// Filters that arrive from Spending and the Dashboard, kept while searching.
 const hidden: Record<string, string> = {}
 if (from) hidden.from = from
 if (to) hidden.to = to

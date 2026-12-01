@@ -28,21 +28,19 @@ import { listMembers } from "@/server/household"
 const db = getDatabase()
 const cards = listCards(db)
 const percent = (value: number) => `${+value.toFixed(2)}%`
-/** Notes joined into one phrase, lowercased after the first. */
 const sentence = (notes: string[]) =>
   notes
     .filter(Boolean)
-    .map((note, i) => (i === 0 ? note : note[0].toLowerCase() + note.slice(1)))
+    .map((note, i) =>
+      i === 0 ? note : note.charAt(0).toLowerCase() + note.slice(1)
+    )
     .join(", ")
-/** The condition a bonus is limited to, like "Online groceries" from "Online groceries only". */
 const scope = (notes: string[]) => {
   const only = notes.find((note) => /\bonly$/i.test(note))
   return only?.replace(/\s*only$/i, "")
 }
 const points = (rate: string) => (rate.endsWith("x") ? `${rate} points` : "")
 
-// Categories where the everyday card wins anyway fold into "Everything else",
-// so the tiles left are the ones where a different card pays more.
 const all = whichCard(db)
 const fallback = all.find((g) => g.categoryId === null)
 const sameAsFallback = (g: (typeof all)[number]) =>
@@ -53,32 +51,29 @@ const sameAsFallback = (g: (typeof all)[number]) =>
   g.picks[0]?.notes.length === 0
 const folded = all.filter(sameAsFallback).map((g) => g.name)
 const guide = all
-  .filter((g) => !sameAsFallback(g) && g.picks.length > 0)
-  .map((g) => {
+  .filter((g) => !sameAsFallback(g))
+  .flatMap((g) => {
     const [best, ...rest] = g.picks
-    // When the winner comes with a cap or condition, say what to use otherwise.
+    if (!best) return []
     const otherwise =
       g.categoryId !== null && best.notes.length > 0
         ? rest.find((pick) => pick.notes.length === 0)
         : undefined
-    return {
-      ...g,
-      best,
-      // The fallback already has its own row, so "Next best" skips it.
-      rest: otherwise ? rest.filter((pick) => pick !== otherwise) : rest,
-      otherwise,
-      includes: g.categoryId === null ? folded : [],
-    }
+    return [
+      {
+        ...g,
+        best,
+        rest: otherwise ? rest.filter((pick) => pick !== otherwise) : rest,
+        otherwise,
+        includes: g.categoryId === null ? folded : [],
+      },
+    ]
   })
-/** One line of the guide: where to use which card, and what it returns. */
 interface Row {
   key: string
-  /** The category, or blank for a line that continues the one above. */
   category: string
-  /** A narrower case of the category, like "Online groceries" or "After the cap". */
   when?: string
   pick: (typeof guide)[number]["best"]
-  /** Points, caps, and conditions worth knowing at the register. */
   fine: string
   next?: (typeof guide)[number]["best"]
 }
@@ -97,8 +92,6 @@ const rows: Row[] = guide.flatMap((g): Row[] => {
       },
     ]
   }
-  // A bonus limited by a condition or a cap: the bonus line, then the line
-  // for everything it doesn't cover.
   const condition = scope(g.best.notes)
   return [
     {

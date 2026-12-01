@@ -1,36 +1,31 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { logChange } from "./activity"
-import { transaction } from "./database"
+import { jsonColumn, transaction } from "./database"
 
-/** Which out-of-date checks run, and how old a balance can get. */
-export interface FreshnessRules {
-  balances: boolean
-  balanceDays: number
-  transactions: boolean
-  rotatingCategories: boolean
-  taxTables: boolean
-}
+const freshnessRulesSchema = z.object({
+  balances: z.boolean().default(true),
+  balanceDays: z.number().default(30),
+  transactions: z.boolean().default(true),
+  rotatingCategories: z.boolean().default(true),
+  taxTables: z.boolean().default(true),
+})
 
-export const DEFAULT_RULES: FreshnessRules = {
-  balances: true,
-  balanceDays: 30,
-  transactions: true,
-  rotatingCategories: true,
-  taxTables: true,
-}
+export type FreshnessRules = z.infer<typeof freshnessRulesSchema>
 
-function readSetting<T>(db: DatabaseSync, key: string, fallback: T): T {
-  const row = db
-    .prepare("SELECT value FROM settings WHERE key = ?")
-    .get(key) as { value: string } | undefined
-  return row
-    ? { ...fallback, ...(JSON.parse(row.value) as Partial<T>) }
-    : fallback
-}
+export const DEFAULT_RULES = freshnessRulesSchema.parse({})
+
+const settingRow = z.object({ value: jsonColumn })
 
 export function freshnessRules(db: DatabaseSync): FreshnessRules {
-  return readSetting(db, "freshness", DEFAULT_RULES)
+  const row = settingRow
+    .optional()
+    .parse(
+      db.prepare("SELECT value FROM settings WHERE key = 'freshness'").get()
+    )
+  return row ? freshnessRulesSchema.parse(row.value) : DEFAULT_RULES
 }
 
 export function updateFreshnessRules(

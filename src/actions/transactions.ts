@@ -26,7 +26,7 @@ import {
 
 import { op } from "./operation"
 import { run } from "./run"
-import { dollars, id, isoDate } from "./schemas"
+import { dollars, rowId, isoDate } from "./schemas"
 
 const category = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(60),
@@ -35,8 +35,8 @@ const category = z.object({
   color: z.number().int().min(1).max(CATEGORY_COLORS.length).optional(),
 })
 
-const ids = z
-  .array(id)
+const idList = z
+  .array(rowId)
   .min(1, "Choose at least one transaction.")
   .max(IMPORT_ROW_LIMIT)
 
@@ -49,7 +49,7 @@ const transactionInput = z.object({
   merchant: z.string().trim().min(1, "Enter the merchant.").max(200),
   description: z.string().trim().max(1000),
   amount: dollars,
-  categoryId: id,
+  categoryId: rowId,
   notes: z.string().trim().max(2000),
 })
 
@@ -61,13 +61,13 @@ export const transactions = {
   }),
   updateCategory: op({
     description: `Rename, retype, hide, or recolor a category (colors: ${CATEGORY_COLORS.map(({ color, name }) => `${color} ${name.toLowerCase()}`).join(", ")}). Leaving color out keeps the one it has.`,
-    input: category.extend({ id }),
+    input: category.extend({ id: rowId }),
     handler: ({ id, ...input }) => run((db) => updateCategory(db, id, input)),
   }),
   deleteCategory: op({
     description:
       "Delete a category, moving its transactions to another first when it has any.",
-    input: z.object({ id, moveTo: id.nullable() }),
+    input: z.object({ id: rowId, moveTo: rowId.nullable() }),
     handler: ({ id, moveTo }) => run((db) => deleteCategory(db, id, moveTo)),
   }),
   createTransaction: op({
@@ -81,12 +81,11 @@ export const transactions = {
     description:
       "Edit one transaction (amount in dollars, negative for money out). Optionally set its recurring payment in the same save: an id, a frequency to start a new one, or null to unflag it.",
     input: transactionInput.extend({
-      id,
-      recurring: z.union([id, z.enum(FREQUENCIES), z.null()]).optional(),
+      id: rowId,
+      recurring: z.union([rowId, z.enum(FREQUENCIES), z.null()]).optional(),
     }),
     handler: ({ id, amount, recurring, ...input }) =>
       run((db) =>
-        // One transaction, so a failed edit doesn't leave the recurring change behind.
         transaction(db, () => {
           updateTransaction(db, id, { ...input, amount: toCents(amount) })
           if (recurring !== undefined)
@@ -97,13 +96,13 @@ export const transactions = {
   }),
   recategorize: op({
     description: "Move transactions to one category.",
-    input: z.object({ ids, categoryId: id }),
+    input: z.object({ ids: idList, categoryId: rowId }),
     handler: ({ ids, categoryId }) =>
       run((db) => recategorize(db, ids, categoryId)),
   }),
   deleteTransactions: op({
     description: "Delete transactions.",
-    input: z.object({ ids }),
+    input: z.object({ ids: idList }),
     handler: ({ ids }) => run((db) => deleteTransactions(db, ids)),
   }),
   previewImport: op({
@@ -125,8 +124,8 @@ export const transactions = {
             merchant: z.string().trim().min(1).max(200),
             description: z.string().max(1000),
             amount: z.number().int(),
-            categoryId: id,
-            accountId: id,
+            categoryId: rowId,
+            accountId: rowId,
             notes: z.string().max(2000),
             notRecurring: z.boolean().optional(),
           })
@@ -139,7 +138,7 @@ export const transactions = {
   }),
   undoImport: op({
     description: "Undo an import, deleting the transactions it added.",
-    input: z.object({ id }),
+    input: z.object({ id: rowId }),
     handler: ({ id }) => run((db) => undoImport(db, id)),
   }),
 }

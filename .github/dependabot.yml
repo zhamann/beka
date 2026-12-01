@@ -1,7 +1,5 @@
 version: 2
 updates:
-  # Bun packages are updated separately. Dependabot's older Bun drops every `libc` tag
-  # from bun.lock.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,3 +7,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

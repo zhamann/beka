@@ -1,9 +1,14 @@
-import { rmSync } from "node:fs"
+import { existsSync, readFileSync, rmSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { operations } from "@/actions"
+import { perform } from "@/actions/operation"
 import { today } from "@/lib/dates"
-import type { Frequency } from "@/lib/recurring"
+import { withReferences } from "@/lib/import-rows"
+import { FREQUENCIES } from "@/lib/recurring"
 
 import { listAccounts } from "./accounts"
 import { listRewardCategories } from "./cards"
@@ -17,61 +22,79 @@ import {
   setTransactionRecurring,
 } from "./recurring"
 
-/**
- * A household to load into an empty database, for development and demos.
- * People, accounts, and categories are named rather than numbered; amounts
- * are dollars and rates percents, as the app's operations take them.
- */
-export interface Seed {
-  members?: { name: string; birthYear?: number | null }[]
-  accounts?: {
-    owner?: string | null
-    balance?: { amount: number; asOf: string } | null
-    [key: string]: unknown
-  }[]
-  loans?: {
-    owner?: string | null
-    terms: Record<string, unknown>
-    balance?: { amount: number; asOf: string } | null
-    [key: string]: unknown
-  }[]
-  rewardCategories?: string[]
-  cards?: {
-    owner?: string | null
-    terms: Record<string, unknown> & {
-      bonuses?: ({ category: string } & Record<string, unknown>)[]
-    }
-    balance?: { amount: number; asOf: string } | null
-    [key: string]: unknown
-  }[]
-  jobs?: ({
-    member: string
-    depositAccount?: string | null
-    splits?: ({ account: string } & Record<string, unknown>)[]
-  } & Record<string, unknown>)[]
-  otherIncome?: ({ member: string; account?: string | null } & Record<
-    string,
-    unknown
-  >)[]
-  /** CSV text in the import format. */
-  transactions?: string
-  recurring?: {
-    /** Suggestions found after importing to confirm: all of them, or these merchants. */
-    confirmSuggestions?: boolean | string[]
-    /** Merchants with too few charges to be found, flagged from their latest charge. */
-    flag?: { merchant: string; frequency: Frequency }[]
-    manual?: ({ category?: string | null; account?: string | null } & Record<
-      string,
-      unknown
-    >)[]
-  }
+const seedBalance = z.object({ amount: z.number(), asOf: z.string() }).nullish()
+const reference = z.string().nullish()
+
+const seedSchema = z.object({
+  members: z
+    .array(z.object({ name: z.string(), birthYear: z.number().nullish() }))
+    .optional(),
+  accounts: z
+    .array(z.looseObject({ owner: reference, balance: seedBalance }))
+    .optional(),
+  loans: z
+    .array(
+      z.looseObject({
+        owner: reference,
+        balance: seedBalance,
+        terms: z.record(z.string(), z.unknown()),
+      })
+    )
+    .optional(),
+  rewardCategories: z.array(z.string()).optional(),
+  cards: z
+    .array(
+      z.looseObject({
+        owner: reference,
+        balance: seedBalance,
+        terms: z.looseObject({
+          bonuses: z.array(z.looseObject({ category: z.string() })).optional(),
+        }),
+      })
+    )
+    .optional(),
+  jobs: z
+    .array(
+      z.looseObject({
+        member: z.string(),
+        depositAccount: reference,
+        splits: z.array(z.looseObject({ account: z.string() })).optional(),
+      })
+    )
+    .optional(),
+  otherIncome: z
+    .array(z.looseObject({ member: z.string(), account: reference }))
+    .optional(),
+  transactions: z.string().optional(),
+  recurring: z
+    .object({
+      confirmSuggestions: z
+        .union([z.boolean(), z.array(z.string())])
+        .optional(),
+      flag: z
+        .array(
+          z.object({ merchant: z.string(), frequency: z.enum(FREQUENCIES) })
+        )
+        .optional(),
+      manual: z
+        .array(z.looseObject({ category: reference, account: reference }))
+        .optional(),
+    })
+    .optional(),
+})
+
+export type Seed = z.infer<typeof seedSchema>
+
+export function readSeed(path: string): Seed {
+  const seed = seedSchema.parse(JSON.parse(readFileSync(path, "utf8")))
+  if (!seed.transactions) return seed
+  const csv = resolve(dirname(path), seed.transactions)
+  if (!existsSync(csv)) return seed
+  return { ...seed, transactions: readFileSync(csv, "utf8") }
 }
 
-type Handler = (input: never) => unknown
-const run = (name: keyof typeof operations, input: unknown) =>
-  (operations[name].handler as Handler)(input as never)
+const latestCharge = z.object({ id: z.number() }).optional()
 
-/** Loads `seed` into the app's database. It must be empty unless `replace` is set, which starts over. */
 export function loadSeed(
   seed: Seed,
   { replace = false, on = today() } = {}
@@ -112,9 +135,9 @@ export function loadSeed(
   const accountDefaults = { subtype: "", institution: "", last4: "", notes: "" }
 
   for (const m of seed.members ?? [])
-    run("createMember", { birthYear: null, ...m })
+    perform(operations.createMember, { birthYear: null, ...m })
   for (const { owner, balance, ...a } of seed.accounts ?? []) {
-    run("createAccount", {
+    perform(operations.createAccount, {
       ...accountDefaults,
       ...a,
       ownerId: member(owner),
@@ -122,7 +145,7 @@ export function loadSeed(
     })
   }
   for (const { owner, balance, terms, ...l } of seed.loans ?? []) {
-    run("createLoan", {
+    perform(operations.createLoan, {
       ...accountDefaults,
       ...l,
       ownerId: member(owner),
@@ -130,11 +153,11 @@ export function loadSeed(
       balance: balance ?? null,
     })
   }
-  for (const name of seed.rewardCategories ?? [])
-    run("createRewardCategory", { name })
+  for (const categoryName of seed.rewardCategories ?? [])
+    perform(operations.createRewardCategory, { name: categoryName })
   for (const { owner, balance, terms, ...c } of seed.cards ?? []) {
     const rewardCategories = listRewardCategories(db)
-    run("createCard", {
+    perform(operations.createCard, {
       ...accountDefaults,
       ...c,
       ownerId: member(owner),
@@ -149,15 +172,24 @@ export function loadSeed(
         carriesBalance: false,
         credits: [],
         ...terms,
-        bonuses: (terms.bonuses ?? []).map(({ category: name, ...bonus }) => ({
-          cap: null,
-          capPeriod: null,
-          condition: "",
-          year: null,
-          quarter: null,
-          ...bonus,
-          rewardCategoryId: rewardCategories.find((r) => r.name === name)?.id,
-        })),
+        bonuses: (terms.bonuses ?? []).map(
+          ({ category: categoryName, ...bonus }) =>
+            Object.assign(
+              {
+                cap: null,
+                capPeriod: null,
+                condition: "",
+                year: null,
+                quarter: null,
+              },
+              bonus,
+              {
+                rewardCategoryId: rewardCategories.find(
+                  (r) => r.name === categoryName
+                )?.id,
+              }
+            )
+        ),
       },
       balance: balance ?? null,
     })
@@ -166,9 +198,13 @@ export function loadSeed(
     `${listMembers(db).length} people, ${listAccounts(db).length} accounts`
   )
 
-  for (const { member: name, depositAccount, splits, ...job } of seed.jobs ??
-    []) {
-    run("createJob", {
+  for (const {
+    member: memberName,
+    depositAccount,
+    splits,
+    ...job
+  } of seed.jobs ?? []) {
+    perform(operations.createJob, {
       stateTax: null,
       localTax: null,
       deductions: [],
@@ -176,24 +212,23 @@ export function loadSeed(
       bonus: null,
       businessDayRule: "previous",
       ...job,
-      memberId: member(name),
+      memberId: member(memberName),
       depositAccountId: account(depositAccount),
-      splits: (splits ?? []).map(({ account: accountName, ...split }) => ({
-        ...split,
-        accountId: account(accountName),
-      })),
+      splits: (splits ?? []).map(({ account: accountName, ...split }) =>
+        Object.assign(split, { accountId: account(accountName) })
+      ),
     })
   }
   for (const {
-    member: name,
+    member: memberName,
     account: accountName,
     ...income
   } of seed.otherIncome ?? []) {
-    run("createOtherIncome", {
+    perform(operations.createOtherIncome, {
       businessDayRule: "previous",
       taxable: false,
       ...income,
-      memberId: member(name),
+      memberId: member(memberName),
       accountId: account(accountName),
     })
   }
@@ -212,13 +247,13 @@ export function loadSeed(
     }
     const result = importTransactions(
       db,
-      preview.rows.map((r) => ({
+      preview.rows.flatMap(withReferences).map((r) => ({
         date: r.date,
         merchant: r.merchant,
         description: r.description,
         amount: r.amount,
-        categoryId: r.categoryId!,
-        accountId: r.accountId!,
+        categoryId: r.categoryId,
+        accountId: r.accountId,
         notes: r.notes,
       })),
       "seed",
@@ -238,11 +273,13 @@ export function loadSeed(
     }
   }
   for (const { merchant, frequency } of seed.recurring?.flag ?? []) {
-    const latest = db
-      .prepare(
-        "SELECT id FROM transactions WHERE lower(merchant) = lower(?) AND amount < 0 ORDER BY date DESC LIMIT 1"
-      )
-      .get(merchant) as { id: number } | undefined
+    const latest = latestCharge.parse(
+      db
+        .prepare(
+          "SELECT id FROM transactions WHERE lower(merchant) = lower(?) AND amount < 0 ORDER BY date DESC LIMIT 1"
+        )
+        .get(merchant)
+    )
     if (latest) setTransactionRecurring(db, latest.id, frequency)
   }
   for (const {
@@ -250,7 +287,7 @@ export function loadSeed(
     account: accountName,
     ...payment
   } of seed.recurring?.manual ?? []) {
-    run("createRecurring", {
+    perform(operations.createRecurring, {
       merchant: "",
       amountMode: "latest",
       matchMode: "any",

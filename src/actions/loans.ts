@@ -7,7 +7,7 @@ import { createLoan, updateLoan } from "@/server/loans"
 import { accountFields } from "./accounts"
 import { op } from "./operation"
 import { run } from "./run"
-import { dollars, id, isoDate, percent } from "./schemas"
+import { dollars, rowId, isoDate, percent } from "./schemas"
 
 const loanAccount = accountFields.omit({ kind: true })
 
@@ -29,7 +29,6 @@ export const loanTerms = z.object({
 
 type TermsInput = z.infer<typeof loanTerms>
 
-/** Converts typed percentages and dollars to the stored fraction and cents. */
 export function toTerms(input: TermsInput) {
   return {
     loanType: input.loanType,
@@ -64,7 +63,7 @@ export const loans = {
   }),
   updateLoan: op({
     description: "Change a loan's details and terms.",
-    input: loanAccount.extend({ id, terms: loanTerms }),
+    input: loanAccount.extend({ id: rowId, terms: loanTerms }),
     handler: ({ id, terms, ...input }) =>
       run((db) => updateLoan(db, id, input, toTerms(terms))),
   }),

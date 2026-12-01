@@ -12,7 +12,6 @@ import type { AccountKind } from "@/lib/accounts"
 import type { Account } from "@/server/accounts"
 import type { Member } from "@/server/household"
 
-/** Adds an account (with its first balance), or edits `account`. */
 export function AccountDialog({
   account,
   kinds,

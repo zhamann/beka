@@ -1,32 +1,26 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { listAccounts } from "./accounts"
-import { closeDatabase, getDatabase } from "./database"
+import { closeDatabase, getDatabase, useDataDir } from "./database"
 import { listMembers } from "./household"
 import { listJobs } from "./income"
 import { listTransactions } from "./transactions"
-import { loadSeed, type Seed } from "./seed"
+import { loadSeed, readSeed } from "./seed"
 
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-seed-"))
-  process.env.DATA_DIR = dir
+  useDataDir(dir)
 })
 afterEach(() => {
   closeDatabase()
   rmSync(dir, { recursive: true, force: true })
 })
 
-const sample = (): Seed => ({
-  ...(JSON.parse(readFileSync("sample/seed.json", "utf8")) as Omit<
-    Seed,
-    "transactions"
-  >),
-  transactions: readFileSync("sample/transactions.csv", "utf8"),
-})
+const sample = () => readSeed("sample/seed.json")
 
 describe("the sample household", () => {
   it("loads through the app's own operations", () => {

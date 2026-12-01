@@ -1,28 +1,35 @@
 import { createHash, randomBytes } from "node:crypto"
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { logChange } from "../activity"
 import { transaction } from "../database"
 import { notFound } from "../errors"
 
-export interface AgentKey {
-  id: number
-  name: string
-  createdAt: string
-  lastUsedAt: string | null
-}
+const agentKeyRow = z.object({
+  id: z.number(),
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+})
+
+export type AgentKey = z.infer<typeof agentKeyRow>
 
 const hash = (key: string) => createHash("sha256").update(key).digest("hex")
 
 export function listAgentKeys(db: DatabaseSync): AgentKey[] {
-  return db
-    .prepare(
-      "SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM agent_keys ORDER BY id"
+  return agentKeyRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM agent_keys ORDER BY id"
+        )
+        .all()
     )
-    .all() as unknown as AgentKey[]
 }
 
-/** Creates a key and returns it. It's shown once; only its hash is kept. */
 export function createAgentKey(
   db: DatabaseSync,
   name: string
@@ -63,15 +70,17 @@ export function revokeAgentKey(db: DatabaseSync, id: number) {
   })
 }
 
-/** Checks a key from an `Authorization: Bearer` header, noting when it was used. */
 export function verifyAgentKey(
   db: DatabaseSync,
   key: string | undefined
 ): boolean {
   if (!key) return false
-  const row = db
-    .prepare("SELECT id FROM agent_keys WHERE hash = ?")
-    .get(hash(key)) as { id: number } | undefined
+  const row = agentKeyRow
+    .pick({ id: true })
+    .optional()
+    .parse(
+      db.prepare("SELECT id FROM agent_keys WHERE hash = ?").get(hash(key))
+    )
   if (!row) return false
   db.prepare("UPDATE agent_keys SET last_used_at = ? WHERE id = ?").run(
     new Date().toISOString(),

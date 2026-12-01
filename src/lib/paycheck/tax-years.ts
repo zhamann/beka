@@ -1,59 +1,46 @@
-/**
- * Federal payroll figures by tax year. Add a year each January from IRS
- * Publication 15-T (withholding tables) and the IRS's annual limit notices.
- */
+export const FILING_STATUSES = [
+  "single",
+  "married_jointly",
+  "head_of_household",
+] as const
 
-export type FilingStatus = "single" | "married_jointly" | "head_of_household"
+export type FilingStatus = (typeof FILING_STATUSES)[number]
 
-/** One row of an annual percentage-method table, in dollars. */
+export const isFilingStatus = (value: string): value is FilingStatus =>
+  FILING_STATUSES.some((status) => status === value)
+
 export interface WithholdingRow {
-  /** The row applies to adjusted annual wages at least this much. */
   atLeast: number
-  /** The tentative amount to withhold at `atLeast`. */
   base: number
   rate: number
 }
 
 export interface TaxYear {
   year: number
-  /**
-   * Pub 15-T annual percentage-method tables for 2020-or-later Forms W-4:
-   * `standard` when the Step 2 box isn't checked, `checkbox` when it is.
-   */
   withholding: Record<
     FilingStatus,
     { standard: WithholdingRow[]; checkbox: WithholdingRow[] }
   >
-  /** Worksheet 1A line 1g, subtracted when the Step 2 box isn't checked. */
   line1g: Record<FilingStatus, number>
-  /** Flat federal withholding on supplemental wages like bonuses. */
   supplementalRate: number
-  /** Supplemental wages above this in a year are withheld at the top rate. */
   supplementalHighThreshold: number
   supplementalHighRate: number
   socialSecurityRate: number
   socialSecurityWageBase: number
   medicareRate: number
-  /** Extra Medicare withheld on an employer's wages above the threshold. */
   additionalMedicareRate: number
   additionalMedicareThreshold: number
-  /** Employee 401(k), 403(b), and Roth 401(k) deferrals, combined. */
   electiveDeferralLimit: number
-  /** Extra deferrals allowed from age 50. */
   catchUpLimit: number
-  /** The catch-up allowed at ages 60 through 63, instead of `catchUpLimit`. */
   superCatchUpLimit: number
-  /** Governmental 457(b) deferrals, a separate limit. */
   deferral457Limit: number
   hsaLimit: { self: number; family: number }
-  /** Extra HSA contributions allowed from age 55. */
   hsaCatchUp: number
 }
 
 const rows = (table: [number, number, number][]): WithholdingRow[] =>
   table.map(([atLeast, base, rate]) => ({ atLeast, base, rate }))
 
-/** 2026: Publication 15-T (2026), and the IRS's 2026 limits. */
 const TAX_YEAR_2026: TaxYear = {
   year: 2026,
   withholding: {
@@ -141,15 +128,18 @@ const TAX_YEAR_2026: TaxYear = {
   hsaCatchUp: 1_000,
 }
 
-export const TAX_YEARS: Record<number, TaxYear> = { 2026: TAX_YEAR_2026 }
+const LATEST_FIGURES = TAX_YEAR_2026
 
-export const LATEST_TAX_YEAR = Math.max(...Object.keys(TAX_YEARS).map(Number))
+export const TAX_YEARS: Record<number, TaxYear> = {
+  [TAX_YEAR_2026.year]: TAX_YEAR_2026,
+}
 
-/** The figures for `year`, or the latest ones the app has when it's newer. */
+export const LATEST_TAX_YEAR = LATEST_FIGURES.year
+
 export function taxYear(year: number): { figures: TaxYear; current: boolean } {
   const figures =
     TAX_YEARS[year] ??
     TAX_YEARS[Math.min(year, LATEST_TAX_YEAR)] ??
-    TAX_YEARS[LATEST_TAX_YEAR]
+    LATEST_FIGURES
   return { figures, current: figures.year === year }
 }

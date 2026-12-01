@@ -144,9 +144,8 @@ describe("cards", () => {
       "Travel Miles",
       "Rotating Five",
     ])
-    // Next quarter, the rotating bonus no longer applies.
     expect(
-      whichCard(db, "2027-01-02").find((g) => g.name === "Groceries")!.picks[0]
+      whichCard(db, "2027-01-02").find((g) => g.name === "Groceries")!.picks[0]!
         .cardName
     ).toBe("Everyday Cash")
   })

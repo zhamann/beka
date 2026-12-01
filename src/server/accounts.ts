@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite"
 
-import { isDebt, type AccountKind } from "@/lib/accounts"
+import { z } from "astro/zod"
+
+import { ACCOUNT_KINDS, isDebt, type AccountKind } from "@/lib/accounts"
 
 import { logChange } from "./activity"
 import { transaction } from "./database"
@@ -19,14 +21,12 @@ export interface AccountInput {
   subtype: string
   institution: string
   last4: string
-  /** `null` means the account is joint. */
   ownerId: number | null
   notes: string
 }
 
 export interface Balance {
   id: number
-  /** Cents. Debts are positive amounts owed. */
   amount: number
   asOf: string
   recordedAt: string
@@ -36,7 +36,6 @@ export interface Account extends AccountInput {
   id: number
   ownerName: string | null
   archivedAt: string | null
-  /** The most recent balance by date, or `null` before one is entered. */
   balance: Balance | null
 }
 
@@ -59,31 +58,60 @@ const accountFrom = `
     ORDER BY as_of DESC, id DESC LIMIT 1
   )`
 
-type AccountRow = Omit<Account, "balance"> & {
-  balanceId: number | null
-  balanceAmount: number | null
-  balanceAsOf: string | null
-  balanceRecordedAt: string | null
-}
+const balanceRow = z.object({
+  id: z.number(),
+  amount: z.number(),
+  asOf: z.string(),
+  recordedAt: z.string(),
+})
 
-function toAccount(row: AccountRow): Account {
-  const { balanceId, balanceAmount, balanceAsOf, balanceRecordedAt, ...rest } =
-    row
-  return {
-    ...rest,
-    balance:
-      balanceId === null
-        ? null
-        : {
-            id: balanceId,
-            amount: balanceAmount!,
-            asOf: balanceAsOf!,
-            recordedAt: balanceRecordedAt!,
-          },
-  }
-}
+const accountRow = z
+  .object({
+    id: z.number(),
+    name: z.string(),
+    kind: z.enum(ACCOUNT_KINDS),
+    subtype: z.string(),
+    institution: z.string(),
+    last4: z.string(),
+    ownerId: z.number().nullable(),
+    ownerName: z.string().nullable(),
+    notes: z.string(),
+    archivedAt: z.string().nullable(),
+    balanceId: z.number().nullable(),
+    balanceAmount: z.number().nullable(),
+    balanceAsOf: z.string().nullable(),
+    balanceRecordedAt: z.string().nullable(),
+  })
+  .transform(
+    ({
+      balanceId,
+      balanceAmount,
+      balanceAsOf,
+      balanceRecordedAt,
+      ...account
+    }): Account => ({
+      ...account,
+      balance: balanceRow.nullable().parse(
+        balanceId === null
+          ? null
+          : {
+              id: balanceId,
+              amount: balanceAmount,
+              asOf: balanceAsOf,
+              recordedAt: balanceRecordedAt,
+            }
+      ),
+    })
+  )
 
-/** Accounts sorted by name, open ones only unless `archived` is set. */
+const balanceWithAccount = z.object({
+  id: z.number(),
+  accountId: z.number(),
+  amount: z.number(),
+  asOf: z.string(),
+  name: z.string(),
+})
+
 export function listAccounts(
   db: DatabaseSync,
   {
@@ -99,35 +127,43 @@ export function listAccounts(
     where.push(`a.kind IN (${kinds.map(() => "?").join(", ")})`)
     params.push(...kinds)
   }
-  const rows = db
-    .prepare(
-      `SELECT ${accountColumns} ${accountFrom}
+  return accountRow.array().parse(
+    db
+      .prepare(
+        `SELECT ${accountColumns} ${accountFrom}
        WHERE ${where.join(" AND ")} ORDER BY a.name COLLATE NOCASE`
-    )
-    .all(...params) as unknown as AccountRow[]
-  return rows.map(toAccount)
+      )
+      .all(...params)
+  )
 }
 
 export function getAccount(db: DatabaseSync, id: number): Account {
-  const row = db
-    .prepare(`SELECT ${accountColumns} ${accountFrom} WHERE a.id = ?`)
-    .get(id) as AccountRow | undefined
-  if (!row) throw notFound("account")
-  return toAccount(row)
+  const account = accountRow
+    .optional()
+    .parse(
+      db
+        .prepare(`SELECT ${accountColumns} ${accountFrom} WHERE a.id = ?`)
+        .get(id)
+    )
+  if (!account) throw notFound("account")
+  return account
 }
 
-/** Checks that `id` is an account of one of `kinds`, and returns it. */
 export function getAccountOfKind(
   db: DatabaseSync,
   id: number,
   kinds: readonly AccountKind[],
   what = "account"
 ): Account {
-  const row = db
-    .prepare(`SELECT ${accountColumns} ${accountFrom} WHERE a.id = ?`)
-    .get(id) as AccountRow | undefined
-  if (!row || !kinds.includes(row.kind)) throw notFound(what)
-  return toAccount(row)
+  const account = accountRow
+    .optional()
+    .parse(
+      db
+        .prepare(`SELECT ${accountColumns} ${accountFrom} WHERE a.id = ?`)
+        .get(id)
+    )
+  if (!account || !kinds.includes(account.kind)) throw notFound(what)
+  return account
 }
 
 function writeAccount(db: DatabaseSync, input: AccountInput, id?: number) {
@@ -164,7 +200,6 @@ function writeAccount(db: DatabaseSync, input: AccountInput, id?: number) {
   }
 }
 
-/** Adds an account, with its first balance when one is given. */
 export function createAccount(
   db: DatabaseSync,
   input: AccountInput,
@@ -185,7 +220,6 @@ export function createAccount(
   })
 }
 
-/** Updates an account's details. Its kind can only change within debts or within non-debts. */
 export function updateAccount(
   db: DatabaseSync,
   id: number,
@@ -216,7 +250,6 @@ export function updateAccount(
   })
 }
 
-/** Archives a closed account, or brings an archived one back. */
 export function setArchived(
   db: DatabaseSync,
   id: number,
@@ -243,7 +276,6 @@ export function setArchived(
   })
 }
 
-/** Deletes an account that nothing else refers to; archive it otherwise. */
 export function deleteAccount(db: DatabaseSync, id: number) {
   transaction(db, () => {
     const before = getAccount(db, id)
@@ -284,7 +316,6 @@ function insertBalance(
   )
 }
 
-/** Records a new balance. Earlier balances stay in the account's history. */
 export function recordBalance(
   db: DatabaseSync,
   accountId: number,
@@ -307,22 +338,17 @@ export function recordBalance(
   })
 }
 
-/** Deletes one entry from an account's balance history. */
 export function deleteBalance(db: DatabaseSync, balanceId: number) {
   transaction(db, () => {
-    const before = db
-      .prepare(
-        "SELECT b.id, b.account_id AS accountId, b.amount, b.as_of AS asOf, a.name FROM balances b JOIN accounts a ON a.id = b.account_id WHERE b.id = ?"
+    const before = balanceWithAccount
+      .optional()
+      .parse(
+        db
+          .prepare(
+            "SELECT b.id, b.account_id AS accountId, b.amount, b.as_of AS asOf, a.name FROM balances b JOIN accounts a ON a.id = b.account_id WHERE b.id = ?"
+          )
+          .get(balanceId)
       )
-      .get(balanceId) as
-      | {
-          id: number
-          accountId: number
-          amount: number
-          asOf: string
-          name: string
-        }
-      | undefined
     if (!before) throw notFound("balance")
     db.prepare("DELETE FROM balances WHERE id = ?").run(balanceId)
     logChange(db, {
@@ -335,7 +361,6 @@ export function deleteBalance(db: DatabaseSync, balanceId: number) {
   })
 }
 
-/** Corrects a recorded balance's amount or date, keeping it in the history. */
 export function updateBalance(
   db: DatabaseSync,
   balanceId: number,
@@ -345,21 +370,14 @@ export function updateBalance(
     const select = db.prepare(
       "SELECT b.id, b.account_id AS accountId, b.amount, b.as_of AS asOf, a.name FROM balances b JOIN accounts a ON a.id = b.account_id WHERE b.id = ?"
     )
-    type Row = {
-      id: number
-      accountId: number
-      amount: number
-      asOf: string
-      name: string
-    }
-    const before = select.get(balanceId) as Row | undefined
+    const before = balanceWithAccount.optional().parse(select.get(balanceId))
     if (!before) throw notFound("balance")
     db.prepare("UPDATE balances SET amount = ?, as_of = ? WHERE id = ?").run(
       amount,
       asOf,
       balanceId
     )
-    const after = select.get(balanceId) as Row
+    const after = balanceWithAccount.parse(select.get(balanceId))
     logChange(db, {
       action: "update",
       entity: "balance",
@@ -372,26 +390,24 @@ export function updateBalance(
   })
 }
 
-/** Every balance recorded for an account, newest first. */
 export function balanceHistory(db: DatabaseSync, accountId: number): Balance[] {
-  return db
-    .prepare(
-      `SELECT id, amount, as_of AS asOf, recorded_at AS recordedAt FROM balances
+  return balanceRow.array().parse(
+    db
+      .prepare(
+        `SELECT id, amount, as_of AS asOf, recorded_at AS recordedAt FROM balances
        WHERE account_id = ? ORDER BY as_of DESC, id DESC`
-    )
-    .all(accountId) as unknown as Balance[]
+      )
+      .all(accountId)
+  )
 }
 
 export interface NetWorth {
-  /** Cents held across open accounts and assets. */
   assets: number
-  /** Cents owed across open loans and cards. */
   debts: number
   net: number
   byKind: Partial<Record<AccountKind, number>>
 }
 
-/** Net worth from each open account's latest balance. */
 export function netWorth(db: DatabaseSync): NetWorth {
   const byKind: Partial<Record<AccountKind, number>> = {}
   let assets = 0

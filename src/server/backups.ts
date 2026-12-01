@@ -10,6 +10,8 @@ import {
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { today } from "@/lib/dates"
 
 import { logChange } from "./activity"
@@ -19,17 +21,16 @@ import {
   dataDir,
   getDatabase,
   openDatabase,
+  userVersion,
   SCHEMA_VERSION,
   whenDatabaseOpens,
 } from "./database"
 import { BekaError } from "./errors"
 
-/** Backups older than this many days are deleted. */
 export const KEEP_DAYS = 30
 
 export const backupDir = () => join(dataDir(), "backups")
 
-/** Backup file names: a date, then an optional kind and time. */
 export const BACKUP_NAME = /^beka-(\d{4}-\d{2}-\d{2})(-[a-z]+-\d{9})?\.db$/
 
 export interface Backup {
@@ -43,33 +44,33 @@ export interface Backup {
 export function listBackups(): Backup[] {
   if (!existsSync(backupDir())) return []
   return readdirSync(backupDir())
-    .filter((name) => BACKUP_NAME.test(name))
-    .map((name) => {
-      const [, date, suffix] = name.match(BACKUP_NAME)!
+    .flatMap((name): Backup[] => {
+      const [, date, suffix] = BACKUP_NAME.exec(name) ?? []
+      if (!date) return []
       const stat = statSync(join(backupDir(), name))
       const kind: Backup["kind"] = suffix?.startsWith("-manual")
         ? "manual"
         : suffix?.startsWith("-before")
           ? "before-restore"
           : "daily"
-      return {
-        name,
-        date,
-        kind,
-        bytes: stat.size,
-        createdAt: stat.mtime.toISOString(),
-      }
+      return [
+        {
+          name,
+          date,
+          kind,
+          bytes: stat.size,
+          createdAt: stat.mtime.toISOString(),
+        },
+      ]
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-/** The time to the millisecond, so backups made in the same second don't collide. */
 const stamp = () => {
   const now = new Date()
   return `${now.toTimeString().slice(0, 8).replace(/:/g, "")}${String(now.getMilliseconds()).padStart(3, "0")}`
 }
 
-/** Copies the database, consistently, into the backups folder. */
 export function createBackup(
   kind: Backup["kind"] = "manual",
   on = today()
@@ -85,7 +86,6 @@ export function createBackup(
   return listBackups().find((b) => b.name === name)!
 }
 
-/** Deletes backups older than `KEEP_DAYS`. */
 export function pruneBackups(on = today()) {
   const cutoff = new Date(`${on}T00:00:00`)
   cutoff.setDate(cutoff.getDate() - KEEP_DAYS)
@@ -95,40 +95,50 @@ export function pruneBackups(on = today()) {
   }
 }
 
-/** Makes today's backup if it doesn't exist yet, and prunes old ones. */
 export function ensureDailyBackup(on = today()) {
   if (!existsSync(join(backupDir(), `beka-${on}.db`))) createBackup("daily", on)
   pruneBackups(on)
 }
 
-/** Each table's columns, to compare a database's shape with this version's. */
+const named = z.object({ name: z.string() })
+const integrityCheck = z.object({ integrity_check: z.string() })
+
 function schemaShape(db: DatabaseSync): string {
-  const tables = db
-    .prepare(
-      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  const tables = named
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+        .all()
     )
-    .all() as { name: string }[]
   return tables
     .map(({ name }) => {
-      const columns = db
-        .prepare("SELECT name FROM pragma_table_info(?) ORDER BY name")
-        .all(name) as { name: string }[]
+      const columns = named
+        .array()
+        .parse(
+          db
+            .prepare("SELECT name FROM pragma_table_info(?) ORDER BY name")
+            .all(name)
+        )
       return `${name}(${columns.map((c) => c.name).join(",")})`
     })
     .join("\n")
 }
 
-/** Checks that a file is a Beka database this version can open. */
 function checkBackupFile(path: string) {
   let db: DatabaseSync | undefined
   try {
     db = new DatabaseSync(path, { readOnly: true })
-    const { user_version: version } = db
-      .prepare("PRAGMA user_version")
-      .get() as { user_version: number }
-    const tables = db
-      .prepare("SELECT name FROM sqlite_schema WHERE type = 'table'")
-      .all() as { name: string }[]
+    const { user_version: version } = userVersion.parse(
+      db.prepare("PRAGMA user_version").get()
+    )
+    const tables = named
+      .array()
+      .parse(
+        db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all()
+      )
     if (!tables.some((t) => t.name === "members") || version < 1) {
       throw new BekaError("invalid", "That file isn't a Beka backup.")
     }
@@ -146,11 +156,6 @@ function checkBackupFile(path: string) {
   }
 }
 
-/**
- * Brings a copy of a backup up to date in `staged` and checks that it has
- * every table and column this version expects, so a broken file never
- * replaces the database.
- */
 function stageBackup(path: string, staged: string) {
   checkBackupFile(path)
   copyFileSync(path, staged)
@@ -158,9 +163,9 @@ function stageBackup(path: string, staged: string) {
   const fresh = openDatabase(":memory:")
   try {
     db = openDatabase(staged)
-    const [{ integrity_check: integrity }] = db
-      .prepare("PRAGMA integrity_check")
-      .all() as { integrity_check: string }[]
+    const { integrity_check: integrity } = integrityCheck.parse(
+      db.prepare("PRAGMA integrity_check").get()
+    )
     if (integrity !== "ok" || schemaShape(db) !== schemaShape(fresh)) {
       throw new BekaError("invalid", "That backup is damaged or incomplete.")
     }
@@ -174,7 +179,6 @@ function stageBackup(path: string, staged: string) {
   }
 }
 
-/** Puts the file at `path` in place of the database. */
 function replaceDatabase(path: string) {
   closeDatabase()
   for (const suffix of ["-wal", "-shm"])
@@ -182,10 +186,6 @@ function replaceDatabase(path: string) {
   copyFileSync(path, databasePath())
 }
 
-/**
- * Replaces the database with a backup. The current data is backed up first,
- * so a restore can itself be undone, and is put back if the restore fails.
- */
 export function restoreBackup(
   source: { name: string } | { bytes: Uint8Array; fileName: string }
 ) {
@@ -226,7 +226,6 @@ export function restoreBackup(
 
 let scheduled = false
 
-/** Starts daily backups for the running app: once at startup, then hourly checks. */
 export function scheduleBackups() {
   if (scheduled) return
   scheduled = true

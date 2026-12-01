@@ -1,8 +1,3 @@
-/**
- * The logo: a beka, the ancient half-shekel stone weight, resting
- * on the double rule that marks a total. Drawn on Tabler's 24px grid so it sits
- * with the icons. Mirrored in `public/favicon.svg`; keep them in sync.
- */
 export function BekaMark({ className }: { className?: string }) {
   return (
     <svg

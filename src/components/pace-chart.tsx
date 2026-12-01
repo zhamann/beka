@@ -9,6 +9,8 @@ import {
   YAxis,
 } from "recharts"
 
+import { z } from "astro/zod"
+
 import { niceTicks } from "@/components/spending-chart"
 import {
   ChartContainer,
@@ -21,11 +23,21 @@ import { formatMonth, monthAbbreviation } from "@/lib/months"
 
 const tick = { fill: "var(--muted-foreground)", fontSize: 14 }
 
-/**
- * A month's spending building up day by day, against how a usual month
- * builds up (dotted). The line stops at today, or runs to the end of a past
- * month; the rule from it to the usual line is how far under or over it is.
- */
+const USUAL = "A usual month"
+
+const dayPoint = z.object({ day: z.number() })
+
+function seriesAmount(value: unknown, name: unknown) {
+  return (
+    <span className="flex flex-1 items-center justify-between gap-4">
+      <span className="text-muted-foreground">{String(name)}</span>
+      <span className="font-medium tabular-nums">
+        {formatMoney(Number(value), { whole: true })}
+      </span>
+    </span>
+  )
+}
+
 export function PaceChart({
   month,
   current = true,
@@ -34,24 +46,19 @@ export function PaceChart({
   spent,
   usual,
 }: {
-  /** The month shown, as `YYYY-MM`. */
   month: string
-  /** Whether it's the month in progress, rather than one that's over. */
   current?: boolean
   day: number
   days: number
-  /** Cents spent by the end of each day so far. */
   spent: number[]
-  /** Cents usually spent by the end of each day, or none without history. */
   usual: number[]
 }) {
   const name = monthAbbreviation(month)
   const label = current ? "This month" : formatMonth(month, "long")
   const config = {
     spent: { label, color: "var(--spending)" },
-    usual: { label: "A usual month", color: "var(--muted-foreground)" },
+    usual: { label: USUAL, color: "var(--muted-foreground)" },
   } satisfies ChartConfig
-  // Day 0 is the month's start, so both lines rise from nothing.
   const data = Array.from({ length: days + 1 }, (_, index) => ({
     day: index,
     spent: index === 0 ? 0 : index <= day ? spent[index - 1] : undefined,
@@ -73,7 +80,7 @@ export function PaceChart({
         {usual.length > 0 && (
           <li className="flex items-center gap-2 text-muted-foreground">
             <span className="w-5 border-t-2 border-dotted border-muted-foreground" />
-            A usual month
+            {USUAL}
           </li>
         )}
       </ul>
@@ -124,25 +131,16 @@ export function PaceChart({
                 indicator="line"
                 labelFormatter={(_, payload) => {
                   const d =
-                    (payload?.[0]?.payload as { day?: number } | undefined)
-                      ?.day ?? 0
+                    dayPoint.safeParse(payload?.[0]?.payload).data?.day ?? 0
                   return d === 0 ? `${name} 1, start of day` : `${name} ${d}`
                 }}
-                formatter={(value, key) => (
-                  <span className="flex flex-1 items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {config[key as keyof typeof config]?.label}
-                    </span>
-                    <span className="font-medium tabular-nums">
-                      {formatMoney(Number(value), { whole: true })}
-                    </span>
-                  </span>
-                )}
+                formatter={seriesAmount}
               />
             }
           />
           <Line
             dataKey="usual"
+            name={USUAL}
             type="monotone"
             stroke="var(--color-usual)"
             strokeWidth={2}
@@ -154,6 +152,7 @@ export function PaceChart({
           />
           <Area
             dataKey="spent"
+            name={label}
             type="linear"
             stroke="var(--color-spent)"
             strokeWidth={2.5}

@@ -27,17 +27,17 @@ beforeEach(() => {
 const categoryId = (name: string) =>
   listCategories(db).find((c) => c.name === name)!.id
 
-describe("createTransaction", () => {
-  const input = () => ({
-    date: "2026-03-14",
-    accountId,
-    merchant: " Farmers Market ",
-    description: "",
-    amount: -2350,
-    categoryId: categoryId("Groceries"),
-    notes: "",
-  })
+const input = () => ({
+  date: "2026-03-14",
+  accountId,
+  merchant: " Farmers Market ",
+  description: "",
+  amount: -2350,
+  categoryId: categoryId("Groceries"),
+  notes: "",
+})
 
+describe("createTransaction", () => {
   it("adds a transaction outside any import and logs it", () => {
     const added = createTransaction(db, input())
     expect(added).toMatchObject({
@@ -47,7 +47,7 @@ describe("createTransaction", () => {
       categoryName: "Groceries",
     })
     expect(listTransactions(db).total).toBe(1)
-    expect(listActivity(db)[0].summary).toBe(
+    expect(listActivity(db)[0]!.summary).toBe(
       "Added Farmers Market on Mar 14, 2026"
     )
   })
@@ -123,7 +123,7 @@ describe("listTransactions", () => {
       listTransactions(db, { categoryIds: [categoryId("Dining & Drinks")] })
         .total
     ).toBe(0)
-    const box = listRecurring(db)[0]
+    const box = listRecurring(db)[0]!
     expect(listTransactions(db, { recurringId: box.id })).toMatchObject({
       total: 1,
       sum: -30_00,

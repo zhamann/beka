@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite"
 
-import type { CategoryType } from "@/lib/categories"
+import { z } from "astro/zod"
+
+import { CATEGORY_TYPES } from "@/lib/categories"
 import { formatDate } from "@/lib/dates"
 
 import { logChange } from "./activity"
@@ -18,21 +20,39 @@ export interface TransactionInput {
   accountId: number
   merchant: string
   description: string
-  /** Cents: negative is money out. */
   amount: number
   categoryId: number
   notes: string
 }
 
-export interface Transaction extends TransactionInput {
-  id: number
-  accountName: string
-  categoryName: string
-  categoryType: CategoryType
-  importId: number | null
-  recurringId: number | null
-  recurringName: string | null
-}
+const transactionRow = z.object({
+  id: z.number(),
+  date: z.string(),
+  accountId: z.number(),
+  accountName: z.string(),
+  merchant: z.string(),
+  description: z.string(),
+  amount: z.number(),
+  categoryId: z.number(),
+  categoryName: z.string(),
+  categoryType: z.enum(CATEGORY_TYPES),
+  notes: z.string(),
+  importId: z.number().nullable(),
+  recurringId: z.number().nullable(),
+  recurringName: z.string().nullable(),
+})
+
+export type Transaction = z.infer<typeof transactionRow>
+
+const countAndSum = z.object({ n: z.number(), sum: z.number() })
+const named = z.object({ name: z.string() })
+const merchantCategoryUse = z.object({
+  merchant: z.string(),
+  name: z.string(),
+  count: z.number(),
+  lastUsed: z.string(),
+})
+const month = z.object({ month: z.string() })
 
 const select = `SELECT t.id, t.date, t.account_id AS accountId, a.name AS accountName,
   t.merchant, t.description, t.amount, t.category_id AS categoryId,
@@ -44,27 +64,22 @@ const select = `SELECT t.id, t.date, t.account_id AS accountId, a.name AS accoun
   LEFT JOIN recurring r ON r.id = t.recurring_id`
 
 export function getTransaction(db: DatabaseSync, id: number): Transaction {
-  const row = db.prepare(`${select} WHERE t.id = ?`).get(id) as
-    Transaction | undefined
-  if (!row) throw notFound("transaction")
-  return row
+  const found = transactionRow
+    .optional()
+    .parse(db.prepare(`${select} WHERE t.id = ?`).get(id))
+  if (!found) throw notFound("transaction")
+  return found
 }
 
 export interface TransactionFilter {
-  /** Matches merchant, description, or notes. */
   search?: string
   accountId?: number
   categoryId?: number
-  /** Any of these categories, like the ones a Dashboard row adds up. */
   categoryIds?: number[]
-  /** `YYYY-MM`. */
   month?: string
-  /** A range of months, `YYYY-MM`, both ends included. */
   from?: string
   to?: string
-  /** Leave out charges linked to a recurring payment, like Spending does. */
   excludeRecurring?: boolean
-  /** Only the charges linked to this recurring payment. */
   recurringId?: number
 }
 
@@ -114,27 +129,32 @@ function where(filter: TransactionFilter) {
   return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params }
 }
 
-/** Transactions matching `filter`, newest first, a page at a time. */
 export function listTransactions(
   db: DatabaseSync,
   filter: TransactionFilter = {},
   page = 1
 ): { transactions: Transaction[]; total: number; sum: number } {
   const { sql, params } = where(filter)
-  const { n: total, sum } = db
-    .prepare(
-      `SELECT count(*) AS n, coalesce(sum(t.amount), 0) AS sum FROM transactions t ${sql}`
+  const { n: total, sum } = countAndSum.parse(
+    db
+      .prepare(
+        `SELECT count(*) AS n, coalesce(sum(t.amount), 0) AS sum FROM transactions t ${sql}`
+      )
+      .get(...params)
+  )
+  const transactions = transactionRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          `${select} ${sql} ORDER BY t.date DESC, t.id DESC LIMIT ? OFFSET ?`
+        )
+        .all(
+          ...params,
+          TRANSACTION_PAGE_SIZE,
+          (page - 1) * TRANSACTION_PAGE_SIZE
+        )
     )
-    .get(...params) as { n: number; sum: number }
-  const transactions = db
-    .prepare(
-      `${select} ${sql} ORDER BY t.date DESC, t.id DESC LIMIT ? OFFSET ?`
-    )
-    .all(
-      ...params,
-      TRANSACTION_PAGE_SIZE,
-      (page - 1) * TRANSACTION_PAGE_SIZE
-    ) as unknown as Transaction[]
   return { transactions, total, sum }
 }
 
@@ -143,10 +163,6 @@ const missing = new BekaError(
   "That account or category no longer exists."
 )
 
-/**
- * Adds one transaction by hand, for something no upload will carry, like a
- * cash purchase. It's linked to a recurring payment if its merchant has one.
- */
 export function createTransaction(
   db: DatabaseSync,
   input: TransactionInput
@@ -186,7 +202,6 @@ export function createTransaction(
   })
 }
 
-/** Edits one transaction. */
 export function updateTransaction(
   db: DatabaseSync,
   id: number,
@@ -224,7 +239,6 @@ export function updateTransaction(
   })
 }
 
-/** Moves several transactions to one category. */
 export function recategorize(
   db: DatabaseSync,
   ids: number[],
@@ -240,17 +254,16 @@ export function recategorize(
     } catch (error) {
       translate(error, { [SQLITE_CONSTRAINT_FOREIGNKEY]: missing })
     }
-    const category = db
-      .prepare("SELECT name FROM categories WHERE id = ?")
-      .get(categoryId) as {
-      name: string
-    }
+    const category = named.parse(
+      db.prepare("SELECT name FROM categories WHERE id = ?").get(categoryId)
+    )
+    const [only] = before
     logChange(db, {
       action: "update",
       entity: "transaction",
       summary:
-        ids.length === 1
-          ? `Moved ${before[0].merchant} on ${formatDate(before[0].date)} to ${category.name}`
+        only && ids.length === 1
+          ? `Moved ${only.merchant} on ${formatDate(only.date)} to ${category.name}`
           : `Moved ${ids.length} transactions to ${category.name}`,
       before: before.map((t) => ({
         id: t.id,
@@ -268,12 +281,13 @@ export function deleteTransactions(db: DatabaseSync, ids: number[]): number {
     const before = ids.map((id) => getTransaction(db, id))
     const remove = db.prepare("DELETE FROM transactions WHERE id = ?")
     for (const id of ids) remove.run(id)
+    const [only] = before
     logChange(db, {
       action: "delete",
       entity: "transaction",
       summary:
-        ids.length === 1
-          ? `Deleted ${before[0].merchant} on ${formatDate(before[0].date)}`
+        only && ids.length === 1
+          ? `Deleted ${only.merchant} on ${formatDate(only.date)}`
           : `Deleted ${ids.length} transactions`,
       before,
     })
@@ -283,56 +297,52 @@ export function deleteTransactions(db: DatabaseSync, ids: number[]): number {
 
 export interface MerchantHistory {
   merchant: string
-  /** Categories used, most-used first, with when each was last used. */
   categories: { name: string; count: number; lastUsed: string }[]
 }
 
-/**
- * How each merchant's transactions have been categorized, so an AI can
- * follow the household's choices. The latest dates show when a choice changed.
- */
 export function categorizationGuide(db: DatabaseSync): MerchantHistory[] {
-  const rows = db
-    .prepare(
-      `SELECT t.merchant AS merchant, c.name AS name, count(*) AS count, max(t.date) AS lastUsed
+  const rows = merchantCategoryUse.array().parse(
+    db
+      .prepare(
+        `SELECT t.merchant AS merchant, c.name AS name, count(*) AS count, max(t.date) AS lastUsed
        FROM transactions t JOIN categories c ON c.id = t.category_id
        GROUP BY t.merchant COLLATE NOCASE, c.id
        ORDER BY t.merchant COLLATE NOCASE, count DESC, lastUsed DESC`
-    )
-    .all() as {
-    merchant: string
-    name: string
-    count: number
-    lastUsed: string
-  }[]
+      )
+      .all()
+  )
   const byMerchant = new Map<string, MerchantHistory>()
   for (const row of rows) {
     const key = row.merchant.toLowerCase()
-    if (!byMerchant.has(key))
-      byMerchant.set(key, { merchant: row.merchant, categories: [] })
-    byMerchant.get(key)!.categories.push({
+    const history = byMerchant.get(key) ?? {
+      merchant: row.merchant,
+      categories: [],
+    }
+    history.categories.push({
       name: row.name,
       count: row.count,
       lastUsed: row.lastUsed,
     })
+    byMerchant.set(key, history)
   }
   return [...byMerchant.values()]
 }
 
-/** The category a merchant was given most recently, if it has history. */
 export function latestCategory(history: MerchantHistory): string {
-  return [...history.categories].sort((a, b) =>
-    b.lastUsed.localeCompare(a.lastUsed)
-  )[0].name
+  return history.categories.reduce((latest, category) =>
+    category.lastUsed > latest.lastUsed ? category : latest
+  ).name
 }
 
-/** The months with transactions, newest first, as `YYYY-MM`. */
 export function transactionMonths(db: DatabaseSync): string[] {
-  return (
-    db
-      .prepare(
-        "SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions ORDER BY month DESC"
-      )
-      .all() as { month: string }[]
-  ).map((row) => row.month)
+  return month
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions ORDER BY month DESC"
+        )
+        .all()
+    )
+    .map((row) => row.month)
 }

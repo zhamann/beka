@@ -83,7 +83,6 @@ const visibleRows = totalRows.filter(
     result.household[row.key] !== 0
 )
 const showHousehold = result.byMember.length > 1
-// Phones show one column of the totals at a time.
 const columns = [
   ...result.byMember.map(({ member, totals }) => ({
     key: String(member.id),

@@ -10,8 +10,8 @@ import {
   type Schedule,
   type ScheduleKind,
 } from "@/lib/paycheck/schedule"
+import { oneOf } from "@/lib/form"
 
-/** A schedule as the form edits it, with every kind's fields kept. */
 export interface ScheduleDraft {
   kind: ScheduleKind
   anchor: string
@@ -126,7 +126,6 @@ function DaySelect({
   )
 }
 
-/** Fields for when money arrives: how often, and on which days. */
 export function ScheduleFields({
   value,
   onChange,
@@ -151,7 +150,7 @@ export function ScheduleFields({
           className="w-full"
           value={value.kind}
           onChange={(event) =>
-            set({ kind: event.target.value as ScheduleKind })
+            set({ kind: oneOf(kinds, event.target.value, value.kind) })
           }
         >
           {kinds.map((kind) => (

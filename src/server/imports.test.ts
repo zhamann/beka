@@ -6,7 +6,6 @@ import { listActivity, runAs } from "./activity"
 import { listCategories } from "./categories"
 import { openDatabase } from "./database"
 import {
-  aiInstructions,
   importTransactions,
   listImports,
   parseAmount,
@@ -15,6 +14,7 @@ import {
   undoImport,
   type ImportRow,
 } from "./imports"
+import { aiInstructions } from "./import-instructions"
 import {
   categorizationGuide,
   listTransactions,
@@ -87,10 +87,10 @@ describe("imports", () => {
       account: "Checking",
       errors: [],
     })
-    expect(preview.rows[1].errors).toEqual([
+    expect(preview.rows[1]!.errors).toEqual([
       "There's no category named “Streaming”.",
     ])
-    expect(preview.rows[2].errors).toHaveLength(4)
+    expect(preview.rows[2]!.errors).toHaveLength(4)
     expect(preview.unknownCategories).toEqual(["Streaming"])
     expect(preview.unknownAccounts).toEqual(["Savings"])
   })
@@ -112,7 +112,6 @@ describe("imports", () => {
       added: 3,
       skipped: 0,
     })
-    // Four identical charges in the next file: two are already stored.
     expect(importTransactions(db, [row(), ...facebook(4)])).toMatchObject({
       added: 2,
       skipped: 3,
@@ -122,7 +121,7 @@ describe("imports", () => {
       header,
       "2026-10-05,Walmart,WALMART SC 02231 SPRINGFIELD,-42.10,Groceries,Checking,",
     ].join("\n")
-    expect(previewImport(db, csv).rows[0].duplicate).toBe(true)
+    expect(previewImport(db, csv).rows[0]!.duplicate).toBe(true)
   })
 
   it("flags a charge that matches a stored one except its bank description", () => {
@@ -160,7 +159,7 @@ describe("imports", () => {
       header,
       "2026-11-01,walmart,WALMART,-10,Shopping,Checking,",
     ].join("\n")
-    expect(previewImport(db, csv).rows[0].usualCategory).toBe("Groceries")
+    expect(previewImport(db, csv).rows[0]!.usualCategory).toBe("Groceries")
   })
 })
 
@@ -209,7 +208,7 @@ describe("the categorization guide", () => {
     importTransactions(db, [row(), row({ date: "2026-10-06" })])
     const ids = listTransactions(db).transactions.map((t) => t.id)
     recategorize(db, ids, categoryId("Shopping"))
-    expect(categorizationGuide(db)[0].categories).toEqual([
+    expect(categorizationGuide(db)[0]!.categories).toEqual([
       { name: "Shopping", count: 2, lastUsed: "2026-10-06" },
     ])
   })

@@ -4,12 +4,8 @@ FROM node:26-slim AS base
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 COPY tools/lint/package.json tools/lint/
-# Install the Bun version pinned by package.json's `packageManager`.
 RUN npm install --global --allow-scripts=bun "$(node -p 'require("./package.json").packageManager')"
 
-# `dist/` is plain JavaScript, so it's built once on the machine running the
-# build. Building it for each platform would run Vite under emulation, which
-# is slow enough to hang the release.
 FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
@@ -19,14 +15,10 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-# Production dependencies include native binaries (sharp), so they're
-# installed for each target platform.
 FROM base AS prod-deps
 RUN bun install --frozen-lockfile --production
 
 FROM node:26-slim
-# Node ignores SIGTERM when it runs as PID 1, so `docker stop` would wait and
-# then kill it; tini forwards signals so the server exits right away.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends tini \
     && rm -rf /var/lib/apt/lists/*

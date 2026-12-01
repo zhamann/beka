@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import { optionalNumber, text } from "@/lib/form"
 import type { Member } from "@/server/household"
 
-/** Adds a household member, or edits `member` when one is given. */
 export function MemberDialog({
   member,
   trigger,

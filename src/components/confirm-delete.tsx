@@ -15,10 +15,6 @@ import {
 import { FieldError } from "@/components/ui/field"
 import { reloadWith } from "@/lib/reload"
 
-/**
- * Asks before a destructive action. On success it goes to `then` (or reloads),
- * and on failure it shows the server's reason.
- */
 export function ConfirmDelete({
   title,
   description,
@@ -34,15 +30,12 @@ export function ConfirmDelete({
   title: string
   description: string
   confirmLabel?: string
-  /** The toast shown once the page reloads. */
   doneMessage?: string
   onConfirm: () => Promise<{ error?: ActionError }>
   trigger?: ReactElement
-  /** Set these to open it from elsewhere, like a menu. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
   then?: string
-  /** Extra fields shown above the buttons. */
   children?: React.ReactNode
 }) {
   const [error, setError] = useState<string>()
@@ -68,15 +61,14 @@ export function ConfirmDelete({
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            // Solid, so the final step reads as the stronger choice.
             className="bg-destructive text-primary-foreground hover:bg-destructive/90"
             disabled={pending}
             onClick={(event) => {
               event.preventDefault()
               startTransition(async () => {
-                const { error } = await onConfirm()
-                if (!error) return reloadWith(doneMessage, then)
-                setError(error.message)
+                const { error: failure } = await onConfirm()
+                if (!failure) return reloadWith(doneMessage, then)
+                setError(failure.message)
               })
             }}
           >
