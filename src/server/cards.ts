@@ -33,7 +33,7 @@ import {
   translate,
 } from "./errors"
 import type { Debt } from "./loans"
-import { syncCardFee } from "./recurring"
+import { syncCardFee } from "./recurring-changes"
 
 const rewardCategoryRow = z.object({ id: z.number(), name: z.string() })
 

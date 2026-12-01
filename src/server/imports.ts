@@ -10,12 +10,8 @@ import { ACTORS, currentActor, logChange } from "./activity"
 import { listCategories } from "./categories"
 import { transaction } from "./database"
 import { BekaError, notFound } from "./errors"
-import {
-  linkRecurring,
-  listRecurring,
-  matchRecurring,
-  suggestRecurring,
-} from "./recurring"
+import { linkRecurring, listRecurring, matchRecurring } from "./recurring"
+import { suggestRecurring } from "./recurring-detection"
 
 export const IMPORT_COLUMNS = [
   "date",

@@ -5,7 +5,7 @@ import { createAccount } from "./accounts"
 import { listCategories } from "./categories"
 import { openDatabase } from "./database"
 import { importTransactions, type ImportRow } from "./imports"
-import { createRecurring } from "./recurring"
+import { createRecurring } from "./recurring-changes"
 import {
   averageSpend,
   dashboardMonth,

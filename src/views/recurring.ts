@@ -7,7 +7,8 @@ import { toneAt } from "@/lib/parts"
 import { categoryFill } from "@/lib/categories"
 import { listAccounts } from "@/server/accounts"
 import { listCategories } from "@/server/categories"
-import { listRecurring, suggestionCharges } from "@/server/recurring"
+import { listRecurring } from "@/server/recurring"
+import { suggestionCharges } from "@/server/recurring-detection"
 
 const lastWord = (name: string) => name.split(" ").at(-1)
 
