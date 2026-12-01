@@ -1,11 +1,21 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { daysBetween, today } from "@/lib/dates"
 
 import type { Deposit } from "./income"
 
-/** How far an actual deposit can land from its expected date. */
 export const MATCH_DAYS = 3
+
+const count = z.object({ n: z.number() })
+const candidate = z.object({
+  id: z.number(),
+  date: z.string(),
+  amount: z.number(),
+  merchant: z.string(),
+  description: z.string(),
+})
 
 export type DepositCheck =
   | {
@@ -16,11 +26,9 @@ export type DepositCheck =
       difference: number
     }
   | { status: "missing" }
-  /** Imported transactions for that account don't reach that date. */
   | { status: "unknown" }
   | { status: "upcoming" }
 
-/** Words in a payer's name long enough to recognize in a bank description. */
 function nameWords(name: string): string[] {
   return name
     .toLowerCase()
@@ -31,13 +39,6 @@ function nameWords(name: string): string[] {
 const payer = (deposit: Deposit) =>
   deposit.source.kind === "job" ? deposit.source.employer : deposit.source.name
 
-/**
- * Compares expected deposits with income transactions uploaded to the main
- * account. Every possible pairing within three days is ranked (a transaction
- * naming the payer first, then the closest amount, then the closest date) and
- * taken best first, so each deposit and each transaction is used once and one
- * job's paycheck can't take another's.
- */
 export function checkDeposits(
   db: DatabaseSync,
   deposits: Deposit[],
@@ -57,6 +58,7 @@ export function checkDeposits(
   const pairs: {
     index: number
     row: { id: number; date: string; amount: number }
+    expected: number
     named: boolean
     off: number
     days: number
@@ -68,38 +70,35 @@ export function checkDeposits(
     if (deposit.date > on) return (checks[index] = { status: "upcoming" })
     const main = deposit.parts[0]
     if (!main?.accountId) return (checks[index] = { status: "unknown" })
-    const { n } = coverage.get(
-      main.accountId,
-      main.accountId,
-      deposit.date,
-      main.accountId,
-      deposit.date
-    ) as { n: number }
+    const { n } = count.parse(
+      coverage.get(
+        main.accountId,
+        main.accountId,
+        deposit.date,
+        main.accountId,
+        deposit.date
+      )
+    )
     if (n === 0) return (checks[index] = { status: "unknown" })
     checks[index] = { status: "missing" }
-    const words = payerWords.get(payer(deposit))!
+    const words = payerWords.get(payer(deposit)) ?? []
     const others = [...payerWords]
       .filter(([name]) => name !== payer(deposit))
       .flatMap(([, w]) => w)
       .filter((word) => !words.includes(word))
-    const rows = candidates.all(main.accountId, deposit.date, deposit.date) as {
-      id: number
-      date: string
-      amount: number
-      merchant: string
-      description: string
-    }[]
+    const rows = candidate
+      .array()
+      .parse(candidates.all(main.accountId, deposit.date, deposit.date))
     for (const row of rows) {
       const off = Math.abs(row.amount - main.amount)
       const text = `${row.merchant} ${row.description}`.toLowerCase()
       const named = words.some((word) => text.includes(word))
-      // A transaction naming someone else's payer isn't this one, and neither
-      // is one off by more than half unless it names this payer.
       if (!named && others.some((word) => text.includes(word))) continue
       if (!named && off > main.amount / 2) continue
       pairs.push({
         index,
         row,
+        expected: main.amount,
         named,
         off,
         days: Math.abs(daysBetween(row.date, deposit.date)),
@@ -107,20 +106,20 @@ export function checkDeposits(
     }
   })
 
-  pairs.sort(
+  const best = pairs.toSorted(
     (a, b) =>
       Number(b.named) - Number(a.named) || a.off - b.off || a.days - b.days
   )
   const used = new Set<number>()
-  for (const { index, row } of pairs) {
-    if (checks[index].status !== "missing" || used.has(row.id)) continue
+  for (const { index, row, expected } of best) {
+    if (checks[index]?.status !== "missing" || used.has(row.id)) continue
     used.add(row.id)
     checks[index] = {
       status: "matched",
       transactionId: row.id,
       date: row.date,
       amount: row.amount,
-      difference: row.amount - deposits[index].parts[0].amount,
+      difference: row.amount - expected,
     }
   }
   return checks

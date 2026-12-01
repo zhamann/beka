@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro"
 
 import { getDatabase } from "@/server/database"
-import { aiInstructions } from "@/server/imports"
+import { aiInstructions } from "@/server/import-instructions"
 
 export const GET: APIRoute = () =>
   new Response(aiInstructions(getDatabase()), {

@@ -2,11 +2,11 @@ import { z } from "astro/zod"
 
 import { toCents } from "@/lib/money"
 import {
-  DEDUCTION_TYPES,
-  EMPLOYER_CONTRIBUTION_TYPES,
-  type DeductionType,
-  type EmployerContributionType,
+  DEDUCTION_TYPE_KEYS,
+  EMPLOYER_CONTRIBUTION_TYPE_KEYS,
+  TAX_TREATMENTS,
 } from "@/lib/paycheck/paycheck"
+import { isFilingStatus } from "@/lib/paycheck/tax-years"
 import {
   createJob,
   createOtherIncome,
@@ -18,7 +18,7 @@ import {
 
 import { op } from "./operation"
 import { run } from "./run"
-import { dollars, id, isoDate, percent } from "./schemas"
+import { dollars, rowId, isoDate, percent } from "./schemas"
 
 const day = z.number().int().min(1, "Choose a day.").max(31, "Choose a day.")
 
@@ -42,7 +42,6 @@ export const businessDayRule = z.enum(["previous", "next", "none"])
 
 const money = dollars.min(0, "Enter 0 or more.")
 
-/** A percent or a dollar amount; dollars become cents. */
 const amountRule = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("percent"), value: percent }),
   z.object({ mode: z.literal("amount"), value: money }),
@@ -66,17 +65,8 @@ const localTax = z
 const toLocalTax = (tax: z.infer<typeof localTax>) =>
   tax && (tax.mode === "amount" ? { ...tax, value: toCents(tax.value) } : tax)
 
-const deductionTypes = Object.keys(DEDUCTION_TYPES) as [
-  DeductionType,
-  ...DeductionType[],
-]
-const employerTypes = Object.keys(EMPLOYER_CONTRIBUTION_TYPES) as [
-  EmployerContributionType,
-  ...EmployerContributionType[],
-]
-
 export const jobInput = z.object({
-  memberId: id,
+  memberId: rowId,
   employer: z.string().trim().min(1, "Enter the employer.").max(100),
   pay: z.discriminatedUnion("type", [
     z.object({
@@ -102,9 +92,12 @@ export const jobInput = z.object({
   ),
   businessDayRule,
   w4: z.object({
-    filingStatus: z.enum(["single", "married_jointly", "head_of_household"], {
-      error: "Choose the filing status from Step 1(c) of the W-4.",
-    }),
+    filingStatus: z
+      .string()
+      .refine(
+        isFilingStatus,
+        "Choose the filing status from Step 1(c) of the W-4."
+      ),
     multipleJobs: z.boolean(),
     dependentsAmount: money,
     otherIncome: money,
@@ -119,8 +112,8 @@ export const jobInput = z.object({
         amountRule,
         z.object({
           name: z.string().trim().min(1, "Name each deduction.").max(100),
-          type: z.enum(deductionTypes),
-          treatment: z.enum(["pretax_income", "pretax_all", "posttax"]),
+          type: z.enum(DEDUCTION_TYPE_KEYS),
+          treatment: z.enum(TAX_TREATMENTS),
           appliesToBonus: z.boolean(),
           hsaCoverage: z.enum(["self", "family"]),
         })
@@ -137,7 +130,7 @@ export const jobInput = z.object({
             .trim()
             .min(1, "Name each employer contribution.")
             .max(100),
-          type: z.enum(employerTypes),
+          type: z.enum(EMPLOYER_CONTRIBUTION_TYPE_KEYS),
         })
       )
     )
@@ -150,7 +143,7 @@ export const jobInput = z.object({
       withPaycheck: z.boolean(),
     })
     .nullable(),
-  depositAccountId: id.nullable(),
+  depositAccountId: rowId.nullable(),
   splits: z
     .array(
       z.intersection(
@@ -164,7 +157,7 @@ export const jobInput = z.object({
             value: money.positive("Enter more than 0."),
           }),
         ]),
-        z.object({ accountId: id })
+        z.object({ accountId: rowId })
       )
     )
     .max(10),
@@ -200,13 +193,13 @@ export function toJobInput(input: z.infer<typeof jobInput>) {
 }
 
 export const otherIncomeInput = z.object({
-  memberId: id,
+  memberId: rowId,
   name: z.string().trim().min(1, "Enter a name.").max(100),
   amount: money.positive("Enter the amount deposited."),
   schedule,
   businessDayRule,
   taxable: z.boolean(),
-  accountId: id.nullable(),
+  accountId: rowId.nullable(),
 })
 
 export const toOtherIncomeInput = (
@@ -225,13 +218,13 @@ export const income = {
   }),
   updateJob: op({
     description: "Replace a job's settings.",
-    input: jobInput.extend({ id }),
+    input: jobInput.extend({ id: rowId }),
     handler: ({ id, ...input }) =>
       run((db) => updateJob(db, id, toJobInput(input))),
   }),
   deleteJob: op({
     description: "Remove a job.",
-    input: z.object({ id }),
+    input: z.object({ id: rowId }),
     handler: ({ id }) => run((db) => deleteJob(db, id)),
   }),
   createOtherIncome: op({
@@ -243,13 +236,13 @@ export const income = {
   }),
   updateOtherIncome: op({
     description: "Change income outside payroll.",
-    input: otherIncomeInput.extend({ id }),
+    input: otherIncomeInput.extend({ id: rowId }),
     handler: ({ id, ...input }) =>
       run((db) => updateOtherIncome(db, id, toOtherIncomeInput(input))),
   }),
   deleteOtherIncome: op({
     description: "Remove income outside payroll.",
-    input: z.object({ id }),
+    input: z.object({ id: rowId }),
     handler: ({ id }) => run((db) => deleteOtherIncome(db, id)),
   }),
 }

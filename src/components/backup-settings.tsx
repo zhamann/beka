@@ -45,7 +45,6 @@ const size = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-/** Lists backups, makes one now, and restores from a backup or an uploaded file. */
 export function BackupSettings({ backups }: { backups: Backup[] }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File>()

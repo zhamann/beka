@@ -1,9 +1,15 @@
 import type { DatabaseSync } from "node:sqlite"
 
-import { CATEGORY_COLORS, type CategoryType } from "@/lib/categories"
+import { z } from "astro/zod"
+
+import {
+  CATEGORY_COLORS,
+  CATEGORY_TYPES,
+  type CategoryType,
+} from "@/lib/categories"
 
 import { logChange } from "./activity"
-import { transaction } from "./database"
+import { sqliteBoolean, transaction } from "./database"
 import {
   BekaError,
   notFound,
@@ -13,52 +19,36 @@ import {
   translate,
 } from "./errors"
 
-export interface Category {
-  id: number
-  name: string
-  type: CategoryType
-  hidden: boolean
-  builtin: boolean
-  /** Which of the theme's `category-N` colors it wears, 1 to 8. */
-  color: number
-  /** How many transactions use it. */
-  transactionCount: number
-}
-
-interface CategoryRow {
-  id: number
-  name: string
-  type: CategoryType
-  hidden: number
-  builtin: number
-  color: number
-  transactionCount: number
-}
-
-const toCategory = (row: CategoryRow): Category => ({
-  ...row,
-  hidden: row.hidden === 1,
-  builtin: row.builtin === 1,
+const categoryRow = z.object({
+  id: z.number(),
+  name: z.string(),
+  type: z.enum(CATEGORY_TYPES),
+  hidden: sqliteBoolean,
+  builtin: sqliteBoolean,
+  color: z.number(),
+  transactionCount: z.number(),
 })
+
+export type Category = z.infer<typeof categoryRow>
+
+const colorUse = z.object({ color: z.number(), count: z.number() })
 
 const select = `SELECT c.id, c.name, c.type, c.hidden, c.builtin, c.color,
   (SELECT count(*) FROM transactions t WHERE t.category_id = c.id) AS transactionCount
   FROM categories c`
 
-/** Every category, sorted by name. */
 export function listCategories(db: DatabaseSync): Category[] {
-  return (
-    db
-      .prepare(`${select} ORDER BY c.name COLLATE NOCASE`)
-      .all() as unknown as CategoryRow[]
-  ).map(toCategory)
+  return categoryRow
+    .array()
+    .parse(db.prepare(`${select} ORDER BY c.name COLLATE NOCASE`).all())
 }
 
 export function getCategory(db: DatabaseSync, id: number): Category {
-  const row = db.prepare(`${select} WHERE c.id = ?`).get(id) as
-    CategoryRow | undefined
-  if (!row) throw notFound("category")
-  return toCategory(row)
+  const category = categoryRow
+    .optional()
+    .parse(db.prepare(`${select} WHERE c.id = ?`).get(id))
+  if (!category) throw notFound("category")
+  return category
 }
 
 const duplicate = new BekaError(
@@ -70,20 +60,21 @@ export interface CategoryInput {
   name: string
   type: CategoryType
   hidden: boolean
-  /** Left out, a new category takes the color the fewest others wear. */
   color?: number
 }
 
-/** The color the fewest spending categories wear, the lowest on a tie. */
 function quietestColor(db: DatabaseSync): number {
   const used = new Map(
-    (
-      db
-        .prepare(
-          "SELECT color, count(*) AS count FROM categories WHERE type = 'spending' GROUP BY color"
-        )
-        .all() as { color: number; count: number }[]
-    ).map((row) => [row.color, row.count])
+    colorUse
+      .array()
+      .parse(
+        db
+          .prepare(
+            "SELECT color, count(*) AS count FROM categories WHERE type = 'spending' GROUP BY color"
+          )
+          .all()
+      )
+      .map((row) => [row.color, row.count])
   )
   return CATEGORY_COLORS.map(({ color }) => color).reduce((best, color) =>
     (used.get(color) ?? 0) < (used.get(best) ?? 0) ? color : best
@@ -160,7 +151,6 @@ export function updateCategory(
   })
 }
 
-/** Deletes an unused category, or moves its transactions to `moveTo` first. */
 export function deleteCategory(
   db: DatabaseSync,
   id: number,

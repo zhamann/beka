@@ -167,11 +167,9 @@ describe("spending", () => {
     })
     expect(pace.spent).toEqual([0, 0, 15_00, 15_00, 15_00])
     expect(pace.usual).toHaveLength(30)
-    // Day 1: September's nothing and October's $20.
     expect(pace.usual[0]).toBe(10_00)
     expect(pace.usual[1]).toBe(25_00)
     expect(pace.usual[28]).toBe(25_00)
-    // A 30-day month ends with October's 31st counted, on the average.
     expect(pace.usual[29]).toBe(50_00)
     expect(pace.usual[29]).toBe(averageSpend(db, "2026-11-05").average)
   })
@@ -207,7 +205,6 @@ describe("spending", () => {
     )
     expect(pace).toMatchObject({ month: "2026-10", day: 31, days: 31 })
     expect(pace.spent.at(-1)).toBe(60_00)
-    // Only September came before October.
     expect(pace.months).toBe(1)
     expect(pace.usual.at(-1)).toBe(30_00)
   })

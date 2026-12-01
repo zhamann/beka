@@ -5,7 +5,6 @@ import type { APIRoute } from "astro"
 
 import { BACKUP_NAME, backupDir } from "@/server/backups"
 
-/** Downloads one backup file. */
 export const GET: APIRoute = ({ params }) => {
   const name = params.name ?? ""
   const path = join(backupDir(), name)

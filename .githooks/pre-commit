@@ -1,7 +1,5 @@
 #!/bin/sh
-# Formats and lints the staged files. Skip it with `git commit --no-verify`.
 set -e
 bun fmt --staged
-# Type-aware rules read the types Astro generates.
-bun run astro sync >/dev/null
+bunx --no-install astro sync >/dev/null
 bun run lint --staged

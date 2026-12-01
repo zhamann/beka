@@ -17,7 +17,7 @@ import {
 
 import { op } from "./operation"
 import { run } from "./run"
-import { dollars, id, isoDate } from "./schemas"
+import { dollars, rowId, isoDate } from "./schemas"
 
 const recurringInput = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(100),
@@ -27,8 +27,8 @@ const recurringInput = z.object({
   matchMode: z.enum(["any", "near"]),
   manualAmount: dollars.positive("Enter an amount above 0.").nullable(),
   anchorDate: isoDate.nullable(),
-  categoryId: id.nullable(),
-  accountId: id.nullable(),
+  categoryId: rowId.nullable(),
+  accountId: rowId.nullable(),
 })
 
 const toInput = (input: z.infer<typeof recurringInput>) => ({
@@ -37,7 +37,7 @@ const toInput = (input: z.infer<typeof recurringInput>) => ({
     input.manualAmount === null ? null : toCents(input.manualAmount),
 })
 
-const byId = z.object({ id })
+const byId = z.object({ id: rowId })
 
 export const recurring = {
   confirmRecurring: op({
@@ -87,7 +87,7 @@ export const recurring = {
   }),
   updateRecurring: op({
     description: "Change a recurring payment.",
-    input: recurringInput.extend({ id }),
+    input: recurringInput.extend({ id: rowId }),
     handler: ({ id, ...input }) =>
       run((db) => updateRecurring(db, id, toInput(input))),
   }),
@@ -95,8 +95,8 @@ export const recurring = {
     description:
       "Flag a transaction as part of a recurring payment (an id), start a new one from it (a frequency), or unflag it (null).",
     input: z.object({
-      transactionId: id,
-      target: z.union([id, z.enum(FREQUENCIES), z.null()]),
+      transactionId: rowId,
+      target: z.union([rowId, z.enum(FREQUENCIES), z.null()]),
     }),
     handler: ({ transactionId, target }) =>
       run((db) => setTransactionRecurring(db, transactionId, target)),

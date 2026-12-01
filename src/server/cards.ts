@@ -1,6 +1,10 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import {
+  CAP_PERIODS,
+  REWARDS_CURRENCIES,
   effectiveReturn,
   formatRate,
   quarterOf,
@@ -19,7 +23,7 @@ import {
   type AccountInput,
 } from "./accounts"
 import { logChange } from "./activity"
-import { transaction } from "./database"
+import { sqliteBoolean, transaction } from "./database"
 import {
   BekaError,
   notFound,
@@ -31,25 +35,28 @@ import {
 import type { Debt } from "./loans"
 import { syncCardFee } from "./recurring"
 
-// Reward categories
+const rewardCategoryRow = z.object({ id: z.number(), name: z.string() })
 
-export interface RewardCategory {
-  id: number
-  name: string
-}
+export type RewardCategory = z.infer<typeof rewardCategoryRow>
 
 export function listRewardCategories(db: DatabaseSync): RewardCategory[] {
-  return db
-    .prepare(
-      "SELECT id, name FROM reward_categories ORDER BY name COLLATE NOCASE"
+  return rewardCategoryRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT id, name FROM reward_categories ORDER BY name COLLATE NOCASE"
+        )
+        .all()
     )
-    .all() as unknown as RewardCategory[]
 }
 
 function getRewardCategory(db: DatabaseSync, id: number): RewardCategory {
-  const category = db
-    .prepare("SELECT id, name FROM reward_categories WHERE id = ?")
-    .get(id) as RewardCategory | undefined
+  const category = rewardCategoryRow
+    .optional()
+    .parse(
+      db.prepare("SELECT id, name FROM reward_categories WHERE id = ?").get(id)
+    )
   if (!category) throw notFound("reward category")
   return category
 }
@@ -139,37 +146,29 @@ export function deleteRewardCategory(db: DatabaseSync, id: number) {
   })
 }
 
-// Cards
-
 export interface CardBonus {
   rewardCategoryId: number
   rate: number
-  /** Cents of spending per period the bonus covers, or `null` for no cap. */
   cap: number | null
   capPeriod: CapPeriod | null
   condition: string
-  /** A rotating category's year and quarter; `null` means always. */
   year: number | null
   quarter: number | null
 }
 
 export interface CardCredit {
   name: string
-  /** Cents a year. */
   annualValue: number
 }
 
 export interface CardTerms {
   rewardsCurrency: RewardsCurrency
-  /** Cents per point or mile; 1 for cash back. */
   pointValue: number
   baseRate: number
-  /** Cents a year. */
   annualFee: number
   annualFeeMonth: number | null
   foreignTransactionFee: boolean
   creditLimit: number | null
-  /** A yearly rate as a fraction. */
   apr: number | null
   statementDueDay: number | null
   carriesBalance: boolean
@@ -181,36 +180,64 @@ export interface Card extends Account, CardTerms {
   bonuses: (CardBonus & { rewardCategoryName: string })[]
 }
 
+const cardTermsRow = z.object({
+  rewardsCurrency: z.enum(REWARDS_CURRENCIES),
+  pointValue: z.number(),
+  baseRate: z.number(),
+  annualFee: z.number(),
+  annualFeeMonth: z.number().nullable(),
+  foreignTransactionFee: sqliteBoolean,
+  creditLimit: z.number().nullable(),
+  apr: z.number().nullable(),
+  statementDueDay: z.number().nullable(),
+  carriesBalance: sqliteBoolean,
+})
+
+const cardBonusRow = z.object({
+  rewardCategoryId: z.number(),
+  rewardCategoryName: z.string(),
+  rate: z.number(),
+  cap: z.number().nullable(),
+  capPeriod: z.enum(CAP_PERIODS).nullable(),
+  condition: z.string(),
+  year: z.number().nullable(),
+  quarter: z.number().nullable(),
+})
+
+const cardCreditRow = z.object({ name: z.string(), annualValue: z.number() })
+
 function cardTerms(db: DatabaseSync, id: number): Omit<Card, keyof Account> {
-  const row = db
-    .prepare(
-      `SELECT rewards_currency AS rewardsCurrency, point_value AS pointValue,
+  const terms = cardTermsRow.parse(
+    db
+      .prepare(
+        `SELECT rewards_currency AS rewardsCurrency, point_value AS pointValue,
        base_rate AS baseRate, annual_fee AS annualFee, annual_fee_month AS annualFeeMonth,
        foreign_transaction_fee AS foreignTransactionFee, credit_limit AS creditLimit,
        apr, statement_due_day AS statementDueDay, carries_balance AS carriesBalance
        FROM cards WHERE account_id = ?`
-    )
-    .get(id) as Record<string, unknown>
-  const bonuses = db
-    .prepare(
-      `SELECT b.reward_category_id AS rewardCategoryId, c.name AS rewardCategoryName,
+      )
+      .get(id)
+  )
+  const bonuses = cardBonusRow.array().parse(
+    db
+      .prepare(
+        `SELECT b.reward_category_id AS rewardCategoryId, c.name AS rewardCategoryName,
        b.rate, b.cap, b.cap_period AS capPeriod, b.condition, b.year, b.quarter
        FROM card_bonuses b JOIN reward_categories c ON c.id = b.reward_category_id
        WHERE b.card_id = ? ORDER BY b.year IS NOT NULL, b.year, b.quarter, b.rate DESC, c.name`
+      )
+      .all(id)
+  )
+  const credits = cardCreditRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT name, annual_value AS annualValue FROM card_credits WHERE card_id = ? ORDER BY id"
+        )
+        .all(id)
     )
-    .all(id) as unknown as Card["bonuses"]
-  const credits = db
-    .prepare(
-      "SELECT name, annual_value AS annualValue FROM card_credits WHERE card_id = ? ORDER BY id"
-    )
-    .all(id) as unknown as CardCredit[]
-  return {
-    ...(row as unknown as Omit<CardTerms, "bonuses" | "credits">),
-    foreignTransactionFee: row.foreignTransactionFee === 1,
-    carriesBalance: row.carriesBalance === 1,
-    bonuses,
-    credits,
-  }
+  return { ...terms, bonuses, credits }
 }
 
 export function getCard(db: DatabaseSync, id: number): Card {
@@ -222,11 +249,8 @@ export function listCards(
   db: DatabaseSync,
   { archived = false }: { archived?: boolean } = {}
 ): Card[] {
-  return listAccounts(db, { kinds: ["credit_card"], archived }).map(
-    (account) => ({
-      ...account,
-      ...cardTerms(db, account.id),
-    })
+  return listAccounts(db, { kinds: ["credit_card"], archived }).map((account) =>
+    Object.assign(account, cardTerms(db, account.id))
   )
 }
 
@@ -363,21 +387,15 @@ export function updateCard(
   })
 }
 
-// Which card to use
-
 export interface CardPick {
   cardId: number
   cardName: string
-  /** Cents back per dollar, as a percentage. */
   effective: number
-  /** The card's own rate, like "3x" or "2%". */
   rate: string
-  /** Caps, conditions, and rotating quarters worth knowing at the register. */
   notes: string[]
 }
 
 export interface CategoryGuide {
-  /** `null` is "Everything else". */
   categoryId: number | null
   name: string
   picks: CardPick[]
@@ -393,16 +411,12 @@ function capNote(
   return `Up to ${dollars} a ${bonus.capPeriod}, then ${formatRate(baseRate, currency)}`
 }
 
-/**
- * Each reward category with the household's open cards ranked by what they
- * return there today, then "Everything else" ranked by base rate. Rotating
- * categories only count in their quarter.
- */
+const byEffective = (a: CardPick, b: CardPick) =>
+  b.effective - a.effective || a.cardName.localeCompare(b.cardName)
+
 export function whichCard(db: DatabaseSync, on = today()): CategoryGuide[] {
   const cards = listCards(db)
   const { year, quarter } = quarterOf(on)
-  const byEffective = (a: CardPick, b: CardPick) =>
-    b.effective - a.effective || a.cardName.localeCompare(b.cardName)
 
   const guides: CategoryGuide[] = listRewardCategories(db).map((category) => {
     const picks = cards.map((card) => {
@@ -411,7 +425,7 @@ export function whichCard(db: DatabaseSync, on = today()): CategoryGuide[] {
           b.rewardCategoryId === category.id &&
           (b.year === null || (b.year === year && b.quarter === quarter))
       )
-      const best = bonuses.sort((a, b) => b.rate - a.rate)[0]
+      const best = bonuses.toSorted((a, b) => b.rate - a.rate)[0]
       const rate = best && best.rate > card.baseRate ? best.rate : card.baseRate
       const notes =
         best && best.rate > card.baseRate
@@ -432,7 +446,7 @@ export function whichCard(db: DatabaseSync, on = today()): CategoryGuide[] {
     return {
       categoryId: category.id,
       name: category.name,
-      picks: picks.sort(byEffective),
+      picks: picks.toSorted(byEffective),
     }
   })
 
@@ -447,12 +461,11 @@ export function whichCard(db: DatabaseSync, on = today()): CategoryGuide[] {
         rate: formatRate(card.baseRate, card.rewardsCurrency),
         notes: card.foreignTransactionFee ? [] : ["No foreign transaction fee"],
       }))
-      .sort(byEffective),
+      .toSorted(byEffective),
   })
   return guides
 }
 
-/** Cards carrying a balance, for the loan ranking at their APR. */
 export function cardDebts(db: DatabaseSync): Debt[] {
   return listCards(db)
     .filter((card) => card.carriesBalance && card.apr !== null)

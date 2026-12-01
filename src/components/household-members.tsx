@@ -81,7 +81,6 @@ export function HouseholdMembers({ members }: { members: Member[] }) {
   )
 }
 
-/** Adds a person from wherever one is needed first, like an empty Income page. */
 export function AddPersonButton() {
   return (
     <MemberDialog

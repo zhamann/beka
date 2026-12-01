@@ -5,7 +5,6 @@ import { createBackup, restoreBackup } from "@/server/backups"
 
 import { run } from "./run"
 
-/** Backups are managed in the app only, not by the agent. */
 export const backups = {
   createBackup: defineAction({
     handler: () => run(() => createBackup("manual")),

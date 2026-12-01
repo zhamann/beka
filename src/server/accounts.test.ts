@@ -55,14 +55,14 @@ describe("accounts", () => {
       amount: 1_000_00,
       asOf: "2026-10-01",
     })
-    const [entry] = balanceHistory(db, account.id)
+    const entry = balanceHistory(db, account.id)[0]!
     updateBalance(db, entry.id, { amount: 100_00, asOf: "2026-10-02" })
     expect(getAccount(db, account.id).balance).toMatchObject({
       amount: 100_00,
       asOf: "2026-10-02",
     })
     expect(balanceHistory(db, account.id)).toHaveLength(1)
-    expect(listActivity(db)[0].summary).toBe("Corrected a balance of Checking")
+    expect(listActivity(db)[0]!.summary).toBe("Corrected a balance of Checking")
   })
 
   it("adds up net worth from open accounts, counting debts as owed", () => {
@@ -101,7 +101,7 @@ describe("accounts", () => {
     )
     expect(() =>
       createAccount(db, { ...checking, name: "Other", last4: "12a4" })
-    ).toThrow()
+    ).toThrow("CHECK constraint failed: last4")
   })
 
   it("won't turn an account into a loan", () => {

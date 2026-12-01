@@ -1,10 +1,12 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import {
+  LOAN_TYPES,
   LOAN_TYPE_LABELS,
   monthlyInterest,
   type DebtOrder,
-  type LoanType,
 } from "@/lib/loans"
 
 import {
@@ -19,27 +21,29 @@ import { logChange } from "./activity"
 import { cardDebts } from "./cards"
 import { transaction } from "./database"
 
-export interface LoanTerms {
-  loanType: LoanType
-  /** A yearly rate as a fraction, like 0.0924. */
-  interestRate: number
-  /** Cents. */
-  minimumPayment: number
-  dueDay: number | null
-  originalAmount: number | null
-  escrow: number | null
-}
+const loanTermsRow = z.object({
+  loanType: z.enum(LOAN_TYPES),
+  interestRate: z.number(),
+  minimumPayment: z.number(),
+  dueDay: z.number().nullable(),
+  originalAmount: z.number().nullable(),
+  escrow: z.number().nullable(),
+})
+
+export type LoanTerms = z.infer<typeof loanTermsRow>
 
 export interface Loan extends Account, LoanTerms {}
 
 function loanTerms(db: DatabaseSync, accountId: number): LoanTerms {
-  return db
-    .prepare(
-      `SELECT loan_type AS loanType, interest_rate AS interestRate,
+  return loanTermsRow.parse(
+    db
+      .prepare(
+        `SELECT loan_type AS loanType, interest_rate AS interestRate,
        minimum_payment AS minimumPayment, due_day AS dueDay,
        original_amount AS originalAmount, escrow FROM loans WHERE account_id = ?`
-    )
-    .get(accountId) as unknown as LoanTerms
+      )
+      .get(accountId)
+  )
 }
 
 export function getLoan(db: DatabaseSync, id: number): Loan {
@@ -47,15 +51,13 @@ export function getLoan(db: DatabaseSync, id: number): Loan {
   return { ...account, ...loanTerms(db, id) }
 }
 
-/** Open loans (or archived ones), sorted by name. */
 export function listLoans(
   db: DatabaseSync,
   { archived = false }: { archived?: boolean } = {}
 ): Loan[] {
-  return listAccounts(db, { kinds: ["loan"], archived }).map((account) => ({
-    ...account,
-    ...loanTerms(db, account.id),
-  }))
+  return listAccounts(db, { kinds: ["loan"], archived }).map((account) =>
+    Object.assign(account, loanTerms(db, account.id))
+  )
 }
 
 function writeTerms(db: DatabaseSync, id: number, terms: LoanTerms) {
@@ -142,28 +144,19 @@ function pickTerms(loan: Loan): LoanTerms {
   }
 }
 
-/** A debt in the payoff ranking: a loan, or a card carrying a balance. */
 export interface Debt {
   id: number
   name: string
   kind: "loan" | "credit_card"
-  /** "Student loan", "Credit card", … */
   label: string
   ownerName: string | null
   rate: number
-  /** Cents owed, or `null` before a balance is entered. */
   balance: number | null
   balanceAsOf: string | null
   minimumPayment: number | null
-  /** Cents of interest a month at the current balance. */
   monthlyInterest: number
 }
 
-/**
- * Open debts ranked for extra payments: highest rate first (the avalanche
- * method), or smallest balance first (the snowball method). Ties go to the
- * higher rate, then the name.
- */
 export function rankDebts(db: DatabaseSync, order: DebtOrder = "rate"): Debt[] {
   const debts: Debt[] = [
     ...listLoans(db).map((loan) => ({
@@ -185,7 +178,7 @@ export function rankDebts(db: DatabaseSync, order: DebtOrder = "rate"): Debt[] {
   ]
   const byRate = (a: Debt, b: Debt) =>
     b.rate - a.rate || a.name.localeCompare(b.name)
-  return debts.sort(
+  return debts.toSorted(
     order === "rate"
       ? byRate
       : (a, b) =>

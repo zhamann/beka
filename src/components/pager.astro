@@ -6,12 +6,10 @@ import { buttonVariants } from "@/components/ui/button"
 interface Props {
   page: number
   pages: number
-  /** The first and last items shown, and how many there are in all. */
   first: number
   last: number
   total: number
   href: (page: number) => string
-  /** Its landmark name; a second pager on the page needs its own. */
   label?: string
 }
 

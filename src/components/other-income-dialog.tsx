@@ -4,7 +4,11 @@ import { useId, useState, type ReactElement } from "react"
 
 import { draftNumber } from "@/components/amount-rule-input"
 import { ConfirmDelete } from "@/components/confirm-delete"
-import { FormDialog, resetOnClose } from "@/components/form-dialog"
+import {
+  FormDialog,
+  resetOnClose,
+  type Closable,
+} from "@/components/form-dialog"
 import {
   BUSINESS_DAY_RULES,
   fromDraft,
@@ -26,8 +30,8 @@ import type { BusinessDayRule } from "@/lib/paycheck/schedule"
 import type { Account } from "@/server/accounts"
 import type { Member } from "@/server/household"
 import type { OtherIncome } from "@/server/income"
+import { oneOf } from "@/lib/form"
 
-/** Adds income outside payroll (pension, rent, …), or edits `income`. */
 function OtherIncomeDialogForm({
   income,
   members,
@@ -39,8 +43,7 @@ function OtherIncomeDialogForm({
   members: Member[]
   accounts: Account[]
   trigger: ReactElement
-  onClosed: () => void
-}) {
+} & Closable) {
   const ids = useId()
   const [memberId, setMemberId] = useState(
     String(income?.memberId ?? members[0]?.id ?? "")
@@ -157,7 +160,15 @@ function OtherIncomeDialogForm({
             id={`${ids}-rule`}
             className="w-full"
             value={rule}
-            onChange={(e) => setRule(e.target.value as BusinessDayRule)}
+            onChange={(e) =>
+              setRule(
+                oneOf(
+                  BUSINESS_DAY_RULES.map((option) => option.value),
+                  e.target.value,
+                  rule
+                )
+              )
+            }
           >
             {BUSINESS_DAY_RULES.map((option) => (
               <NativeSelectOption key={option.value} value={option.value}>

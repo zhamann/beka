@@ -4,7 +4,15 @@ import {
   IconPlus,
 } from "@tabler/icons-react"
 import { actions } from "astro:actions"
-import { useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { z } from "astro/zod"
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import { toast } from "sonner"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -28,39 +36,40 @@ import {
 import { ACCOUNT_KIND_LABELS, type AccountKind } from "@/lib/accounts"
 import { formatShortDate } from "@/lib/dates"
 import { formatMoney } from "@/lib/money"
+import { withReferences } from "@/lib/import-rows"
+import { inSessionStorage } from "@/lib/storage"
 import { reloadWith } from "@/lib/reload"
 import type { Account } from "@/server/accounts"
 import type { Category } from "@/server/categories"
 import type { Preview, PreviewRow } from "@/server/imports"
+import { oneOf } from "@/lib/form"
 
-/** Rows shown at a time; "Show more" adds this many again. */
 const PAGE = 100
 
 const DRAFT_KEY = "beka:import-draft"
 
-/** The upload left in progress this session, if any. */
 function readDraft(): Draft | undefined {
   try {
     if (typeof sessionStorage === "undefined") return undefined
     const saved = sessionStorage.getItem(DRAFT_KEY)
-    return saved ? (JSON.parse(saved) as Draft) : undefined
+    return saved ? draftSchema.safeParse(JSON.parse(saved)).data : undefined
   } catch {
     return undefined
   }
 }
 
-/** An upload in progress, kept so it survives leaving the page. */
-interface Draft {
-  name: string
-  text: string
-  overrides: Record<number, number>
-  accountFor: Record<string, number>
-  unflagged: number[]
-  leftOut?: number[]
-  keepPossible?: number[]
-}
+const draftSchema = z.object({
+  name: z.string(),
+  text: z.string(),
+  overrides: z.record(z.string(), z.number()),
+  accountFor: z.record(z.string(), z.number()),
+  unflagged: z.array(z.number()),
+  leftOut: z.array(z.number()).optional(),
+  keepPossible: z.array(z.number()).optional(),
+})
 
-/** Account kinds an import can add on the spot; cards and loans need their terms. */
+type Draft = z.infer<typeof draftSchema>
+
 const NEW_KINDS: AccountKind[] = [
   "checking",
   "savings",
@@ -72,7 +81,9 @@ const NEW_KINDS: AccountKind[] = [
 const count = (n: number, noun: string) =>
   `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`
 
-/** Picks a CSV, previews it, lets you fix categories, then imports it. */
+const categoryHelps = (row: PreviewRow) =>
+  row.errors.every((message) => message.includes("category"))
+
 export function ImportUploader({
   categories: initialCategories,
   accounts: initialAccounts,
@@ -88,7 +99,6 @@ export function ImportUploader({
   const [overrides, setOverrides] = useState<Record<number, number>>(
     () => readDraft()?.overrides ?? {}
   )
-  /** Unknown account names in the file, mapped to an existing account. */
   const [accountFor, setAccountFor] = useState<Record<string, number>>(
     () => readDraft()?.accountFor ?? {}
   )
@@ -97,7 +107,6 @@ export function ImportUploader({
   const [keepPossible, setKeepPossible] = useState<Set<number>>(
     () => new Set(readDraft()?.keepPossible)
   )
-  /** Lines with problems someone chose to skip rather than fix. */
   const [leftOut, setLeftOut] = useState<Set<number>>(
     () => new Set(readDraft()?.leftOut)
   )
@@ -105,16 +114,16 @@ export function ImportUploader({
     () => new Set(readDraft()?.unflagged)
   )
   const [error, setError] = useState<string>()
-  /** Whether the preview came back from an earlier visit this session. */
   const [restored, setRestored] = useState(false)
   const [pending, startTransition] = useTransition()
 
-  /** Previews `text`. Reloading the same file keeps the corrections made so far. */
   function load(name: string, text: string, keep = false) {
     setError(undefined)
     startTransition(async () => {
-      const { data, error } = await actions.previewImport({ csv: text })
-      if (error) return setError(error.message)
+      const { data, error: failure } = await actions.previewImport({
+        csv: text,
+      })
+      if (failure) return setError(failure.message)
       setFile({ name, text })
       setPreview(data)
       if (keep) return
@@ -128,22 +137,20 @@ export function ImportUploader({
     })
   }
 
-  // The file and its corrections survive leaving the page (to add a card,
-  // say) for the rest of the browser session.
-  useEffect(() => {
+  const restoreDraft = useEffectEvent(() => {
     const draft = readDraft()
-    // Preview it again once mounted; its corrections came back with the state.
-    if (draft)
-      queueMicrotask(() => {
-        setRestored(true)
-        load(draft.name, draft.text, true)
-      })
-    // Restore once, on arrival.
+    if (!draft) return
+    setRestored(true)
+    load(draft.name, draft.text, true)
+  })
+
+  useEffect(() => {
+    queueMicrotask(() => restoreDraft())
   }, [])
   useEffect(() => {
     if (!file) return
-    try {
-      sessionStorage.setItem(
+    inSessionStorage((storage) =>
+      storage.setItem(
         DRAFT_KEY,
         JSON.stringify({
           ...file,
@@ -154,18 +161,11 @@ export function ImportUploader({
           keepPossible: [...keepPossible],
         } satisfies Draft)
       )
-    } catch {
-      // Too big to keep, or storage is off; the draft just won't survive.
-    }
+    )
   }, [file, overrides, accountFor, unflagged, leftOut, keepPossible])
 
-  /** Drops the upload in progress and its corrections. */
   function discard() {
-    try {
-      sessionStorage.removeItem(DRAFT_KEY)
-    } catch {
-      // Nothing saved to clear.
-    }
+    inSessionStorage((storage) => storage.removeItem(DRAFT_KEY))
     setFile(undefined)
     setPreview(undefined)
     setOverrides({})
@@ -185,10 +185,9 @@ export function ImportUploader({
     }
   }
 
-  /** Adds an account the file names, then points its rows at it. */
   function createAccount(name: string, kind: AccountKind) {
     startTransition(async () => {
-      const { data, error } = await actions.createAccount({
+      const { data, error: failure } = await actions.createAccount({
         name,
         kind,
         subtype: "",
@@ -198,9 +197,9 @@ export function ImportUploader({
         notes: "",
         balance: null,
       })
-      if (error) return setError(error.message)
+      if (failure) return setError(failure.message)
       setAccounts((list) =>
-        [...list, { id: data.id, name: data.name }].sort((a, b) =>
+        [...list, { id: data.id, name: data.name }].toSorted((a, b) =>
           a.name.localeCompare(b.name)
         )
       )
@@ -211,14 +210,14 @@ export function ImportUploader({
 
   function createCategory(name: string) {
     startTransition(async () => {
-      const { data, error } = await actions.createCategory({
+      const { data, error: failure } = await actions.createCategory({
         name,
         type: "spending",
         hidden: false,
       })
-      if (error) return setError(error.message)
+      if (failure) return setError(failure.message)
       setCategories((list) =>
-        [...list, data].sort((a, b) => a.name.localeCompare(b.name))
+        [...list, data].toSorted((a, b) => a.name.localeCompare(b.name))
       )
       if (file) load(file.name, file.text, true)
     })
@@ -252,11 +251,9 @@ export function ImportUploader({
       }) ?? [],
     [preview, overrides, categories, accountFor, accounts]
   )
-  // Rows with problems block the import until fixed or left out.
   const problems = rows.filter(
     (row) => row.errors.length > 0 && !leftOut.has(row.line)
   )
-  // An unknown category stops mattering once every row using it is fixed.
   const unresolvedCategories =
     preview?.unknownCategories.filter((name) =>
       rows.some((row) => row.categoryId === null && row.category === name)
@@ -264,13 +261,11 @@ export function ImportUploader({
   const duplicates = rows.filter(
     (row) => row.duplicate && row.errors.length === 0
   )
-  // A possible duplicate is skipped unless someone says to import it anyway.
   const skipped = (row: PreviewRow) =>
     row.duplicate || (row.possibleDuplicate && !keepPossible.has(row.line))
   const possible = rows.filter((row) => row.possibleDuplicate)
   const ready = rows.filter((row) => !skipped(row) && row.errors.length === 0)
-  // What the new rows add up to, to catch flipped signs or wrong amounts.
-  const readyDates = ready.map((row) => row.date).sort()
+  const readyDates = ready.map((row) => row.date).toSorted()
   const firstDate = readyDates[0] ?? ""
   const lastDate = readyDates.at(-1) ?? ""
   const moneyIn = ready.reduce((t, r) => t + Math.max(r.amount, 0), 0)
@@ -280,9 +275,6 @@ export function ImportUploader({
   )
   const listed = showAll ? rows : flagged
 
-  // A category picker only helps when nothing but the category is wrong.
-  const categoryHelps = (row: PreviewRow) =>
-    row.errors.every((message) => message.includes("category"))
   const categorySelect = (row: PreviewRow) => (
     <NativeSelect
       aria-label={`Category for line ${row.line}`}
@@ -309,27 +301,24 @@ export function ImportUploader({
   function importRows() {
     if (!file) return
     startTransition(async () => {
-      const { data, error } = await actions.importTransactions({
+      const { data, error: failure } = await actions.importTransactions({
         fileName: file.name,
         rows: rows
           .filter((row) => row.errors.length === 0 && !skipped(row))
+          .flatMap(withReferences)
           .map((row) => ({
             date: row.date,
             merchant: row.merchant,
             description: row.description,
             amount: row.amount,
-            categoryId: row.categoryId!,
-            accountId: row.accountId!,
+            categoryId: row.categoryId,
+            accountId: row.accountId,
             notes: row.notes,
             notRecurring: unflagged.has(row.line),
           })),
       })
-      if (error) return setError(error.message)
-      try {
-        sessionStorage.removeItem(DRAFT_KEY)
-      } catch {
-        // Nothing to clear.
-      }
+      if (failure) return setError(failure.message)
+      inSessionStorage((storage) => storage.removeItem(DRAFT_KEY))
       reloadWith(
         `Imported ${count(data.added, "transaction")}${data.skipped ? `; skipped ${count(data.skipped, "duplicate")}` : ""}`,
         undefined,
@@ -473,7 +462,10 @@ export function ImportUploader({
                       onChange={(event) => {
                         const choice = event.target.value
                         if (choice.startsWith("new:"))
-                          createAccount(name, choice.slice(4) as AccountKind)
+                          createAccount(
+                            name,
+                            oneOf(NEW_KINDS, choice.slice(4), "checking")
+                          )
                         else
                           setAccountFor((current) => ({
                             ...current,
@@ -689,8 +681,6 @@ export function ImportUploader({
           )}
           <Button
             className="self-start"
-            // While it can't import yet it's an outline, so it doesn't read as
-            // a faded primary.
             variant={
               problems.length > 0 || ready.length === 0 ? "outline" : "default"
             }

@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import type { FreshnessRules } from "@/server/settings"
 
-/** Turns each out-of-date check on or off, saving each change as it's made. */
 export function FreshnessSettings({ rules: saved }: { rules: FreshnessRules }) {
   const id = useId()
   const [rules, setRules] = useState(saved)

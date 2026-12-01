@@ -57,7 +57,6 @@ const history = balanceHistory(db, account.id)
 const [latest, previous] = history
 const recent = listTransactions(db, { accountId: account.id })
 const rules = freshnessRules(db)
-// Out of date by the same rule the Dashboard and Accounts use.
 const stale =
   rules.balances &&
   latest !== undefined &&
@@ -86,7 +85,7 @@ const signed = (cents: number) =>
   )}
   <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
     <Stat
-      rule={Boolean((latest && previous) || loan)}
+      separatedFromPrevious={Boolean((latest && previous) || loan)}
       label={isDebt(account.kind) ? "Owed" : "Balance"}
       value={latest ? formatMoney(latest.amount) : "None yet"}
       detail={
@@ -183,7 +182,6 @@ const signed = (cents: number) =>
                 {formatShortDate(t.date)}
               </TableCell>
               <TableCell className="whitespace-normal">
-                {/* The whole row is the link. */}
                 <a
                   href={`/transactions?account=${account.id}&q=${encodeURIComponent(t.merchant)}`}
                   class="after:absolute after:inset-0 hover:underline"

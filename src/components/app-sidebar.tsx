@@ -35,9 +35,7 @@ import {
 interface NavItem {
   href: string
   label: string
-  /** The page's full name, when the label is shortened to fit the tab bar. */
   name?: string
-  /** A shorter tab label for narrow phones. */
   short?: string
   icon: Icon
 }
@@ -48,7 +46,6 @@ const overview: NavItem = {
   icon: IconLayoutDashboard,
 }
 
-/** The sidebar's groups: where money comes from and goes, then what you hold. */
 const groups: { label: string; items: NavItem[] }[] = [
   {
     label: "Each month",
@@ -74,7 +71,6 @@ const tools: NavItem[] = [
   { href: "/settings", label: "Settings", icon: IconSettings },
 ]
 
-/** The pages on the phone's tab bar; the rest open from More. */
 const tabs: NavItem[] = [
   { ...overview, short: "Home" },
   { href: "/spending", label: "Spending", icon: IconChartBar },
@@ -89,7 +85,6 @@ const tabs: NavItem[] = [
 
 const allItems = [overview, ...groups.flatMap((g) => g.items), ...tools]
 
-/** Whether `path` is `href` or a page under it. */
 function isCurrent(href: string, path: string): boolean {
   return href === "/"
     ? path === "/"
@@ -119,12 +114,10 @@ export function AppSidebar({
   canSignOut = false,
 }: {
   path: string
-  /** Show Sign out, when a household password is set. */
   canSignOut?: boolean
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   return (
-    // On phones the menu opens from the right, beside the More tab.
     <Sidebar collapsible="icon" side={isMobile ? "right" : "left"}>
       <nav aria-label="Main" className="contents">
         <SidebarHeader className="pt-4">
@@ -193,20 +186,19 @@ export function AppSidebar({
   )
 }
 
-/** The phone's tab bar: the pages people check most, and More for the rest. */
+const tabClass = (current: boolean) =>
+  cn(
+    buttonVariants({ variant: "ghost" }),
+    "h-auto min-w-0 flex-1 basis-0 flex-col gap-1 rounded-lg px-0.5 py-2 text-sm",
+    current ? "bg-muted font-medium text-primary" : "text-muted-foreground"
+  )
+
 export function MobileTabs({ path }: { path: string }) {
   const { setOpenMobile } = useSidebar()
   const inTabs = tabs.some((tab) => isCurrent(tab.href, path))
-  // Off the tab bar, More is lit and names the page you're on for screen readers.
   const here = inTabs
     ? undefined
     : allItems.find((item) => isCurrent(item.href, path))
-  const tab = (current: boolean) =>
-    cn(
-      buttonVariants({ variant: "ghost" }),
-      "h-auto min-w-0 flex-1 basis-0 flex-col gap-1 rounded-lg px-0.5 py-2 text-sm",
-      current ? "bg-muted font-medium text-primary" : "text-muted-foreground"
-    )
   return (
     <nav
       aria-label="Pages"
@@ -220,10 +212,9 @@ export function MobileTabs({ path }: { path: string }) {
             href={item.href}
             aria-current={current ? "page" : undefined}
             aria-label={item.short ? item.label : item.name}
-            className={tab(current)}
+            className={tabClass(current)}
           >
             <item.icon className="size-5" />
-            {/* Below 360px only the icons fit; the label stays for screen readers. */}
             {item.short ? (
               <>
                 <span className="max-[29rem]:hidden">{item.label}</span>
@@ -238,7 +229,7 @@ export function MobileTabs({ path }: { path: string }) {
       <Button
         variant="ghost"
         onClick={() => setOpenMobile(true)}
-        className={tab(Boolean(here))}
+        className={tabClass(Boolean(here))}
         aria-label={here ? `More pages, now on ${here.label}` : "More pages"}
       >
         <IconDots className="size-5" />

@@ -4,10 +4,8 @@ import { restoreBackup } from "@/server/backups"
 import { readBody } from "@/server/body"
 import { BekaError } from "@/server/errors"
 
-/** The largest backup file a restore accepts. */
 const LIMIT = 200 * 1024 * 1024
 
-/** Restores the database from an uploaded backup file (the raw bytes). */
 export const POST: APIRoute = async ({ request, url }) => {
   const origin = request.headers.get("origin")
   if (origin && origin !== url.origin)

@@ -85,9 +85,6 @@ const nextStep = steps.find((step) => !step.done)
 const share = (cents: number) =>
   data.income > 0 ? `${Math.round((cents / data.income) * 100)}%` : null
 
-// The month shown (this one unless another is asked for), its spending
-// against each category's average over the 12 months before it, recurring
-// left out like the Dashboard's Spend.
 const view = dashboardMonth(db, Astro.url.searchParams.get("month"), on)
 const shown = view.month
 const monthHref = (month: string) =>
@@ -134,7 +131,6 @@ const totalSpent = month.totals[shown] ?? 0
 const fill = (spent: number, average: number) =>
   average > 0 ? Math.min(spent / average, 1) : spent > 0 ? 1 : 0
 const whole = (cents: number) => formatMoney(cents, { whole: true })
-/** Where a category stands against its average and an even pace for today. */
 const standing = (spent: number, average: number) =>
   average <= 0
     ? "ok"
@@ -148,8 +144,6 @@ const STANDING_LABEL = {
   ahead: "Spending faster than usual",
   ok: "",
 }
-// How far under or over a usual month's pace today's total is, or for a past
-// month, how far under or over a whole usual month.
 const usualByNow = paceData.usual[paceData.day - 1]
 const gap = usualByNow === undefined ? null : usualByNow - totalSpent
 const paceNote = (spent: number, average: number) =>
@@ -163,7 +157,6 @@ const paceNote = (spent: number, average: number) =>
           ? ", within an even pace"
           : ", within the average"
 
-/** What each reminder's link does. */
 const ACTION: Record<Reminder["kind"], string> = {
   balance: "Update balance",
   transactions: "Import",
@@ -610,8 +603,6 @@ const ACTION: Record<Reminder["kind"], string> = {
                 {
                   label: "Left over",
                   amount: data.net,
-                  // Until spending is imported, what's "left" is only income
-                  // minus recurring, so say so rather than show a too-rosy share.
                   detail:
                     data.spendMonths === 0
                       ? "before spending, which isn't imported yet"

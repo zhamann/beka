@@ -35,7 +35,6 @@ async function copy(text: string) {
   }
 }
 
-/** Creates and revokes the keys an AI agent uses to reach Beka over MCP. */
 export function AgentAccess({ keys }: { keys: AgentKey[] }) {
   const id = useId()
   const [name, setName] = useState("")
@@ -89,8 +88,10 @@ export function AgentAccess({ keys }: { keys: AgentKey[] }) {
         onSubmit={(event) => {
           event.preventDefault()
           startTransition(async () => {
-            const { data, error } = await actions.createAgentKey({ name })
-            if (error) return setError(error.message)
+            const { data, error: failure } = await actions.createAgentKey({
+              name,
+            })
+            if (failure) return setError(failure.message)
             setError(undefined)
             setCreated(data.key)
           })

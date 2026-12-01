@@ -20,7 +20,6 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select"
 
-/** Points a control at its help text and its error, whichever it has. */
 const describedBy = (id: string, description?: string, error?: string) =>
   [description && `${id}-description`, error && `${id}-error`]
     .filter(Boolean)
@@ -32,7 +31,6 @@ interface FieldProps {
   description?: string
 }
 
-/** Dollars as typed, rewritten like "1,234.50" once you leave the field. */
 function formatDollars(event: React.FocusEvent<HTMLInputElement>) {
   const raw = event.currentTarget.value.replace(/[$,\s]/g, "")
   if (raw === "" || !Number.isFinite(Number(raw))) return
@@ -42,11 +40,6 @@ function formatDollars(event: React.FocusEvent<HTMLInputElement>) {
   })
 }
 
-/**
- * An input for dollars: a "$" in front, a number keypad on phones, and
- * thousands separators once you leave it. Values read back with `optionalNumber`
- * or `draftNumber`, which ignore the separators.
- */
 export function MoneyInput({
   defaultValue,
   onBlur,
@@ -71,13 +64,11 @@ export function MoneyInput({
               })
             : defaultValue
         }
-        // Typing replaces the amount that's there, like a new balance would.
         onFocus={(event) => {
           event.currentTarget.select()
           onFocus?.(event)
         }}
         onBlur={(event) => {
-          // Controlled inputs format through their own onChange.
           if (input.value === undefined) formatDollars(event)
           onBlur?.(event)
         }}
@@ -86,10 +77,6 @@ export function MoneyInput({
   )
 }
 
-/**
- * A labeled input that shows the server's error for `name`. With `money`, it
- * has a "$" in front and shows thousands separators once you leave it.
- */
 export function TextField({
   name,
   label,
@@ -126,7 +113,6 @@ export function TextField({
 
 type Option = { value: string | number; label: string; group?: string }
 
-/** Options in their groups (in first-seen order), or ungrouped. */
 function renderOptions(options: Option[]) {
   const groups = [...new Set(options.map((o) => o.group))]
   const render = (option: Option) => (
@@ -145,7 +131,6 @@ function renderOptions(options: Option[]) {
   )
 }
 
-/** A labeled select that shows the server's error for `name`. Options with a `group` are grouped under it. */
 export function SelectField({
   name,
   label,

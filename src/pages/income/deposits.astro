@@ -26,13 +26,13 @@ const db = getDatabase()
 const thisYear = Number(today().slice(0, 4))
 const year = parseYear(Astro.url.searchParams.get("year"), thisYear)
 const result = incomeYear(db, year)
-const checks = new Map<Deposit, DepositCheck>(
-  checkDeposits(db, result.deposits).map((check, index) => [
-    result.deposits[index],
-    check,
-  ])
+const found = checkDeposits(db, result.deposits)
+const checks = new Map(
+  result.deposits.flatMap((deposit, index): [Deposit, DepositCheck][] => {
+    const check = found[index]
+    return check ? [[deposit, check]] : []
+  })
 )
-/** How an expected deposit compares with what was imported, if it can be told. */
 const checkNote = (deposit: Deposit) => {
   const check = checks.get(deposit)
   if (check?.status === "upcoming")
@@ -80,7 +80,6 @@ const months = Array.from({ length: 12 }, (_, index) => {
     found: notes.filter((note) => note!.found).length,
     expected: deposits.filter((d) => checks.get(d)?.status === "upcoming")
       .length,
-    // Past months where every deposit arrived fold to one line.
     settled:
       notes.length === deposits.length && notes.every((note) => note!.found),
     deposits,
@@ -88,7 +87,6 @@ const months = Array.from({ length: 12 }, (_, index) => {
     threePaychecks: [...biweeklyCounts.values()].some((count) => count >= 3),
   }
 }).filter((month) => month.deposits.length > 0)
-// Past months where everything arrived fold into one list; the rest show in full.
 const earlier = months.filter((month) => month.settled && !month.current)
 const upcoming = months.filter((month) => !month.settled || month.current)
 
@@ -273,7 +271,6 @@ const yearLink = (y: number) =>
 </AppLayout>
 
 <script>
-  // A link to a folded month opens it.
   const openLinked = () => {
     if (!location.hash) return
     document

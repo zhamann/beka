@@ -4,10 +4,6 @@ import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 
-/**
- * Copies or downloads the instructions for the AI that prepares uploads, with
- * a preview so you can see what you're handing over.
- */
 export function CopyInstructions({ text }: { text: string }) {
   return (
     <div className="flex flex-col gap-3">

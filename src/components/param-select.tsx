@@ -1,6 +1,5 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
-/** A select that reloads the page with `param` set to the chosen option. */
 export function ParamSelect({
   label,
   param,

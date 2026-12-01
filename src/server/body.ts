@@ -1,7 +1,3 @@
-/**
- * Reads a request's body, giving up as soon as it's longer than `limit`
- * bytes. Returns `null` when it's too big.
- */
 export async function readBody(
   request: Request,
   limit: number

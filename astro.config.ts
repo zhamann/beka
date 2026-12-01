@@ -1,15 +1,9 @@
-// @ts-check
-
 import node from "@astrojs/node"
 import react from "@astrojs/react"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig, fontProviders } from "astro/config"
 
-/**
- * The Unicode range Fontsource gives its latin-ext files.
- * @type {[string, ...string[]]}
- */
-const latinExt = [
+const latinExt: [string, ...string[]] = [
   "U+0100-02BA",
   "U+02BD-02C5",
   "U+02C7-02CC",
@@ -29,24 +23,14 @@ const latinExt = [
   "U+A720-A7FF",
 ]
 
-// https://astro.build/config
 export default defineConfig({
   output: "server",
-  // Room for the largest backup a restore accepts.
   adapter: node({ mode: "standalone", bodySizeLimit: 201 * 1024 * 1024 }),
   integrations: [react()],
   security: {
-    // Trust the Host and X-Forwarded-* headers, so origin checks and secure
-    // cookies follow the address people open Beka at, behind a reverse proxy
-    // too. Middleware decides which hosts are answered without a password.
     allowedDomains: [{ protocol: "http" }, { protocol: "https" }],
-    // A year of transactions, or a whole backup, goes up in one action call.
     actionBodySizeLimit: 16 * 1024 * 1024,
   },
-  // Preloaded in the layout and `optional`, so text never changes font after it's
-  // drawn. Files come from the installed packages, so builds download nothing.
-  // latin-ext is a family of its own because preloading can't pick one file
-  // from several of the same weight and style.
   fonts: [
     {
       name: "Figtree",

@@ -47,8 +47,6 @@ describe("checkDeposits", () => {
   it("gives each payer's deposit its own transaction", () => {
     income("2026-06-01", "Brightline Logistics", 2_731_44)
     const brightline = income("2026-06-15", "Brightline Logistics", 2_731_44)
-    // Riverside's paycheck is expected nearer Brightline's amount, but the
-    // only transaction names Brightline.
     const checks = checkDeposits(
       db,
       [

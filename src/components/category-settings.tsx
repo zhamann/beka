@@ -30,9 +30,8 @@ import {
   CATEGORY_TYPE_LABELS,
   CATEGORY_TYPES,
   categoryFill,
-  type CategoryType,
 } from "@/lib/categories"
-import { checked, text } from "@/lib/form"
+import { checked, text, oneOf } from "@/lib/form"
 import type { Category } from "@/server/categories"
 
 function CategoryDialog({
@@ -46,7 +45,6 @@ function CategoryDialog({
 }) {
   const id = useId()
   const [hidden, setHidden] = useState(category?.hidden ?? false)
-  // A new category gets the least-used color unless one is picked.
   const [color, setColor] = useState<number | null>(category?.color ?? null)
   return (
     <FormDialog
@@ -57,7 +55,7 @@ function CategoryDialog({
       onSubmit={(form) => {
         const input = {
           name: category?.builtin ? category.name : text(form, "name"),
-          type: text(form, "type") as CategoryType,
+          type: oneOf(CATEGORY_TYPES, text(form, "type"), "spending"),
           hidden: checked(form, "hidden") || hidden,
           ...(color === null ? {} : { color }),
         }
@@ -267,10 +265,6 @@ function CategoryTable({ children }: { children: React.ReactNode }) {
   )
 }
 
-/**
- * Settings list of transaction categories, grouped by type, with the ones no
- * transaction uses yet set apart so the lists show what's in use.
- */
 export function CategorySettings({ categories }: { categories: Category[] }) {
   const unused = categories.filter((c) => c.transactionCount === 0)
   return (

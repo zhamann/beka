@@ -16,7 +16,6 @@ export const LOAN_TYPE_LABELS: Record<LoanType, string> = {
   other: "Other loan",
 }
 
-/** A month's interest on `balance` cents at a yearly `rate`, in cents. */
 export function monthlyInterest(balance: number, rate: number): number {
   return Math.round((balance * rate) / 12)
 }

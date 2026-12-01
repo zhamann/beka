@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import { z } from "astro/zod"
+
 import { logChange } from "./activity"
 import { transaction } from "./database"
 import {
@@ -16,30 +18,41 @@ export interface MemberInput {
   birthYear: number | null
 }
 
-export interface Member extends MemberInput {
-  id: number
-}
+const memberRow = z.object({
+  id: z.number(),
+  name: z.string(),
+  birthYear: z.number().nullable(),
+})
+
+export type Member = z.infer<typeof memberRow>
 
 const duplicate = new BekaError(
   "duplicate-name",
   "Someone in the household already has that name."
 )
 
-/** Household members, sorted by name. */
 export function listMembers(db: DatabaseSync): Member[] {
-  return db
-    .prepare(
-      "SELECT id, name, birth_year AS birthYear FROM members ORDER BY name COLLATE NOCASE"
+  return memberRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          "SELECT id, name, birth_year AS birthYear FROM members ORDER BY name COLLATE NOCASE"
+        )
+        .all()
     )
-    .all() as unknown as Member[]
 }
 
 export function getMember(db: DatabaseSync, id: number): Member {
-  const member = db
-    .prepare(
-      "SELECT id, name, birth_year AS birthYear FROM members WHERE id = ?"
+  const member = memberRow
+    .optional()
+    .parse(
+      db
+        .prepare(
+          "SELECT id, name, birth_year AS birthYear FROM members WHERE id = ?"
+        )
+        .get(id)
     )
-    .get(id) as Member | undefined
   if (!member) throw notFound("person")
   return member
 }
@@ -95,7 +108,6 @@ export function updateMember(
   })
 }
 
-/** Deletes a member who has no income, accounts, or other records. */
 export function deleteMember(db: DatabaseSync, id: number) {
   transaction(db, () => {
     const before = getMember(db, id)

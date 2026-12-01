@@ -12,13 +12,18 @@ import {
   pruneBackups,
   restoreBackup,
 } from "./backups"
-import { closeDatabase, getDatabase, SCHEMA_VERSION } from "./database"
+import {
+  closeDatabase,
+  getDatabase,
+  SCHEMA_VERSION,
+  useDataDir,
+} from "./database"
 import { createMember, listMembers } from "./household"
 
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-backups-"))
-  process.env.DATA_DIR = dir
+  useDataDir(dir)
 })
 afterEach(() => {
   closeDatabase()

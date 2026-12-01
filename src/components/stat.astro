@@ -3,17 +3,16 @@ interface Props {
   label: string
   value: string
   detail?: string
-  /** The left rule separates stats; a figure standing alone goes without. */
-  rule?: boolean
+  separatedFromPrevious?: boolean
 }
 
-const { label, value, detail, rule = true } = Astro.props
+const { label, value, detail, separatedFromPrevious = true } = Astro.props
 ---
 
 <div
   class:list={[
     "flex min-w-0 flex-col gap-1",
-    rule && "border-l border-ledger/40 pl-4",
+    separatedFromPrevious && "border-l border-ledger/40 pl-4",
   ]}
 >
   <span class="text-sm font-medium text-muted-foreground">{label}</span>

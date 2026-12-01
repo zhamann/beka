@@ -16,10 +16,6 @@ export const CATEGORY_TYPE_DESCRIPTIONS: Record<CategoryType, string> = {
 
 export const UNCATEGORIZED = "Uncategorized"
 
-/**
- * The colors a category can wear, by number: `category-1` to `category-8` in
- * the theme. The order keeps neighbors apart for color-blind readers.
- */
 export const CATEGORY_COLORS = [
   { color: 1, name: "Blue", fill: "bg-category-1" },
   { color: 2, name: "Orange", fill: "bg-category-2" },
@@ -31,7 +27,6 @@ export const CATEGORY_COLORS = [
   { color: 8, name: "Red", fill: "bg-category-8" },
 ] as const
 
-/** The background class for a category's color. */
 export function categoryFill(color: number): string {
   return CATEGORY_COLORS[color - 1]?.fill ?? "bg-muted-foreground"
 }

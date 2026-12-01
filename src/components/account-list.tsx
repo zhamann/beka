@@ -17,7 +17,6 @@ import { formatMoney } from "@/lib/money"
 import type { Account } from "@/server/accounts"
 import type { Member } from "@/server/household"
 
-/** "Roth IRA, Fidelity ··1234, Robin" */
 export function accountMeta(account: Account): string {
   return [
     account.subtype || ACCOUNT_KIND_LABELS[account.kind],
@@ -30,13 +29,11 @@ export function accountMeta(account: Account): string {
     .join(", ")
 }
 
-/** The latest balance and when it's from, saying how old it is once it's stale. */
 export function BalanceSummary({
   account,
   staleAfter,
 }: {
   account: Account
-  /** Days after which the balance counts as out of date, if that's checked. */
   staleAfter?: number
 }) {
   const days = account.balance ? daysBetween(account.balance.asOf, today()) : 0
@@ -61,7 +58,6 @@ export function BalanceSummary({
   )
 }
 
-/** One group of accounts on the Accounts page, with an Add button. */
 export function AccountList({
   accounts,
   kinds,
@@ -74,9 +70,7 @@ export function AccountList({
   kinds: AccountKind[]
   members: Member[]
   emptyText: string
-  /** The add button's label, like "Add cash account". */
   addLabel: string
-  /** Days after which a balance counts as out of date, if that's checked. */
   staleAfter?: number
 }) {
   const total = accounts.reduce(
@@ -156,7 +150,6 @@ export function AccountList({
   )
 }
 
-/** The Accounts page's button for adding any kind of account it lists. */
 export function AddAccountButton({ members }: { members: Member[] }) {
   return (
     <AccountDialog
@@ -172,7 +165,6 @@ export function AddAccountButton({ members }: { members: Member[] }) {
   )
 }
 
-/** An account's Update button, for pages that list it outside `AccountList`. */
 export function UpdateBalanceButton({ account }: { account: Account }) {
   return (
     <BalanceDialog

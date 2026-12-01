@@ -8,7 +8,8 @@ import AppLayout from "@/layouts/app.astro"
 import { listAccounts } from "@/server/accounts"
 import { listCategories } from "@/server/categories"
 import { getDatabase } from "@/server/database"
-import { aiInstructions, IMPORT_COLUMNS, listImports } from "@/server/imports"
+import { aiInstructions } from "@/server/import-instructions"
+import { IMPORT_COLUMNS, listImports } from "@/server/imports"
 
 const db = getDatabase()
 const imports = listImports(db)

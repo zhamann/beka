@@ -1,11 +1,5 @@
 ---
 import { IconChevronRight } from "@tabler/icons-react"
-/**
- * A page's answer set as a sum, like Income − Recurring − Spend = Left over.
- * On phones it stacks as a ledger with the signs in a gutter and the result
- * over a double rule; given room (56rem, as wide as a desktop page), it reads across. `parts` draws the strip under
- * it, each part's width its share of the whole, toned to match its term.
- */
 import Strip from "@/components/strip.astro"
 import { type Part, type Tone, TONES } from "@/lib/parts"
 
@@ -13,9 +7,7 @@ interface Term {
   label: string
   value: string
   detail?: string
-  /** The sign before this term; "=" marks the result. */
   op?: "+" | "−" | "="
-  /** The strip part this term is, shown as a swatch by its label. */
   tone?: Tone
   href?: string
 }
@@ -24,7 +16,6 @@ interface Props {
   label: string
   terms: Term[]
   parts?: Part[]
-  /** Name the parts under the strip, when the terms above don't. */
   legend?: boolean
 }
 
@@ -99,7 +90,6 @@ const opLabels = { "+": "plus", "−": "minus", "=": "equals" }
             >
               {term.value}
             </span>
-            {/* On the narrowest screens the detail gets its own line. */}
             {term.detail && (
               <span class="col-span-2 col-start-2 pt-1 text-sm text-muted-foreground @sm:hidden">
                 {term.detail}

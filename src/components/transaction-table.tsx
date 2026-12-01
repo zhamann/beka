@@ -31,7 +31,6 @@ import type { Category } from "@/server/categories"
 import type { RecurringPayment } from "@/server/recurring"
 import type { Transaction } from "@/server/transactions"
 
-/** A page of transactions you can select to recategorize or delete together. */
 export function TransactionTable({
   transactions,
   accounts,
@@ -106,7 +105,6 @@ export function TransactionTable({
         <TableBody>
           {transactions.map((t, index) => (
             <Fragment key={t.id}>
-              {/* Wider screens show the date in its own column, grouped by month. */}
               {t.date.slice(0, 7) !==
                 transactions[index - 1]?.date.slice(0, 7) && (
                 <TableRow className="hidden bg-muted/60 hover:bg-muted/60 @2xl:table-row">
@@ -132,9 +130,9 @@ export function TransactionTable({
                 data-state={selected.has(t.id) ? "selected" : undefined}
                 className="cursor-pointer [&>td]:py-2 @2xl:[&>td]:py-3"
                 onClick={(event) => {
-                  // The checkbox and buttons do their own thing.
                   if (
-                    (event.target as HTMLElement).closest(
+                    event.target instanceof Element &&
+                    event.target.closest(
                       "button, a, input, label, [role=checkbox]"
                     )
                   )
@@ -143,7 +141,6 @@ export function TransactionTable({
                 }}
               >
                 <TableCell>
-                  {/* The whole cell selects, so the target isn't just the box. */}
                   <label className="-mx-3 -my-2 flex min-h-11 cursor-pointer items-center px-3 py-2">
                     <Checkbox
                       aria-label={`Select ${t.merchant} on ${t.date}`}
@@ -195,7 +192,6 @@ export function TransactionTable({
                     t.amount > 0 &&
                       t.categoryType === "income" &&
                       "font-medium text-income",
-                    // Transfers and card payments don't count anywhere.
                     t.categoryType === "excluded" && "text-muted-foreground"
                   )}
                 >
@@ -224,7 +220,6 @@ export function TransactionTable({
         </TableBody>
       </Table>
       {selected.size > 0 && (
-        // Pinned to the bottom of the screen so the rows don't jump when it appears.
         <div
           role="region"
           aria-label="Selected transactions"

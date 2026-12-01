@@ -3,8 +3,8 @@ import { useId } from "react"
 import { MoneyInput } from "@/components/form-fields"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { oneOf } from "@/lib/form"
 
-/** A percent-or-dollars amount as the form edits it. */
 export interface AmountDraft {
   mode: "percent" | "amount"
   value: string
@@ -13,7 +13,6 @@ export interface AmountDraft {
 export const draftNumber = (value: string) =>
   value.trim() === "" ? NaN : Number(value.replace(/[$,%\s]/g, ""))
 
-/** An amount with a % / $ choice, like "6 %" of pay or "$150" a check. */
 export function AmountRuleInput({
   value,
   onChange,
@@ -25,7 +24,6 @@ export function AmountRuleInput({
   onChange: (draft: AmountDraft) => void
   label: string
   percentLabel?: string
-  /** The form path errors use for the number, like "splits.0.value". */
   name?: string
 }) {
   const id = useId()
@@ -63,7 +61,11 @@ export function AmountRuleInput({
           onChange={(event) =>
             onChange({
               ...value,
-              mode: event.target.value as AmountDraft["mode"],
+              mode: oneOf(
+                ["percent", "amount"],
+                event.target.value,
+                value.mode
+              ),
             })
           }
         >

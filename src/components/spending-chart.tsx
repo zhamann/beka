@@ -1,9 +1,11 @@
+import { z } from "astro/zod"
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Rectangle,
   ReferenceLine,
+  type RectangleProps,
   XAxis,
   YAxis,
 } from "recharts"
@@ -23,7 +25,34 @@ const config = {
 
 const tick = { fill: "var(--muted-foreground)", fontSize: 14 }
 
-/** Even axis steps (1, 2, 2.5, or 5 times a power of ten dollars) reaching `max` cents. */
+const monthPoint = z.object({ month: z.string() })
+
+function amount(value: unknown) {
+  return (
+    <span className="font-medium tabular-nums">
+      {formatMoney(Number(value))}
+    </span>
+  )
+}
+
+function MonthBar({
+  current,
+  payload,
+  ...props
+}: RectangleProps & { current?: string; payload?: unknown }) {
+  const isCurrent =
+    current !== undefined &&
+    monthPoint.safeParse(payload).data?.month === current
+  return (
+    <Rectangle
+      {...props}
+      fillOpacity={isCurrent ? 0.3 : 1}
+      stroke={isCurrent ? "var(--color-spent)" : undefined}
+      strokeDasharray={isCurrent ? "3 2" : undefined}
+    />
+  )
+}
+
 export function niceTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0]
   const rough = max / 100 / count
@@ -34,10 +63,6 @@ export function niceTicks(max: number, count = 4): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => i * step)
 }
 
-/**
- * Monthly spending as bars, with a dashed line at the average (named in the
- * caption). The month in progress is drawn lighter, since it isn't over.
- */
 export function SpendingChart({
   months,
   average,
@@ -45,13 +70,12 @@ export function SpendingChart({
 }: {
   months: { month: string; spent: number }[]
   average: number
-  /** The month in progress, if it's shown. */
   current?: string
 }) {
   const ticks = niceTicks(Math.max(average, ...months.map((m) => m.spent)))
-  const spansYears =
-    months.length > 0 &&
-    months[0].month.slice(0, 4) !== months.at(-1)!.month.slice(0, 4)
+  const firstYear = months[0]?.month.slice(0, 4)
+  const lastYear = months.at(-1)?.month.slice(0, 4)
+  const spansYears = firstYear !== lastYear
   const label = (month: string, index: number) =>
     spansYears && (index === 0 || month.endsWith("-01"))
       ? `${monthAbbreviation(month)} '${month.slice(2, 4)}`
@@ -90,17 +114,12 @@ export function SpendingChart({
             <ChartTooltipContent
               labelFormatter={(_, payload) => {
                 const month =
-                  (payload?.[0]?.payload as { month?: string } | undefined)
-                    ?.month ?? ""
+                  monthPoint.safeParse(payload?.[0]?.payload).data?.month ?? ""
                 return month === current
                   ? `${formatMonth(month, "long")} so far`
                   : formatMonth(month, "long")
               }}
-              formatter={(value) => (
-                <span className="font-medium tabular-nums">
-                  {formatMoney(Number(value))}
-                </span>
-              )}
+              formatter={amount}
             />
           }
         />
@@ -116,29 +135,7 @@ export function SpendingChart({
           fill="var(--color-spent)"
           radius={[4, 4, 0, 0]}
           maxBarSize={24}
-          shape={(props) => (
-            <Rectangle
-              {...props}
-              fillOpacity={
-                (props.payload as { month?: string } | undefined)?.month ===
-                current
-                  ? 0.3
-                  : 1
-              }
-              stroke={
-                (props.payload as { month?: string } | undefined)?.month ===
-                current
-                  ? "var(--color-spent)"
-                  : undefined
-              }
-              strokeDasharray={
-                (props.payload as { month?: string } | undefined)?.month ===
-                current
-                  ? "3 2"
-                  : undefined
-              }
-            />
-          )}
+          shape={<MonthBar current={current} />}
         />
       </BarChart>
     </ChartContainer>

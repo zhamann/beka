@@ -12,7 +12,6 @@ export interface Crumb {
 
 interface Props {
   title: string
-  /** Trail from the outermost page to the current one. */
   breadcrumb?: Crumb[]
 }
 
@@ -24,9 +23,8 @@ const parent = breadcrumb.at(-2)
   <AppShell
     client:load
     path={
-      breadcrumb.length > 1 && breadcrumb[0].href
-        ? breadcrumb[0].href
-        : Astro.url.pathname
+      (breadcrumb.length > 1 ? breadcrumb[0]?.href : undefined) ??
+      Astro.url.pathname
     }
     sidebarOpen={Astro.cookies.get("sidebar_state")?.value !== "false"}
     sidebarRemembered={Astro.cookies.has("sidebar_state")}

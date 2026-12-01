@@ -4,13 +4,8 @@ import Strip from "@/components/strip.astro"
 import { formatMoney } from "@/lib/money"
 import type { Paycheck } from "@/lib/paycheck/paycheck"
 
-/**
- * One job as a pay stub: what a regular paycheck deposits and where the rest
- * of the gross goes, next to the line-by-line breakdown.
- */
 interface Props {
   employer: string
-  /** How the job pays, one fact a line. */
   details: string[]
   paycheck?: Paycheck
 }
@@ -50,8 +45,6 @@ const taxes = paycheck
         <Strip
           legend
           parts={[
-            // The same order as the breakdown beside it, top to bottom, with
-            // what's deposited in teal, the closest to money coming in.
             { label: "Before taxes", amount: sum(paycheck.pretax), tone: 4 },
             { label: "Taxes", amount: taxes, tone: 2 },
             { label: "After taxes", amount: sum(paycheck.posttax), tone: 3 },

@@ -1,5 +1,3 @@
-// Two things `bun ci` lets through: a bun.lock that no longer matches package.json
-// exactly, and newly locked versions younger than bunfig.toml's minimumReleaseAge.
 import { spawnSync } from "node:child_process"
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -32,8 +30,8 @@ try {
   rmSync(scratch, { recursive: true })
 }
 
-// CI checks out a pull request merged into its base, so the first parent is the base.
-const base = process.env.CI ? "HEAD^" : "origin/main"
+const pullRequestBase = "HEAD^"
+const base = process.env.CI ? pullRequestBase : "origin/main"
 if (spawnSync("git", ["rev-parse", "--verify", base]).status !== 0)
   problems.push(`Can't compare bun.lock with ${base}: no such commit here.`)
 const before = spawnSync("git", ["show", `${base}:bun.lock`], {
@@ -45,8 +43,8 @@ const { minimumReleaseAge, minimumReleaseAgeExcludes = [] } = Bun.TOML.parse(
 ).install
 
 if (before.status === 0) {
-  const known = versions(before.stdout)
-  const added = [...versions(readFileSync("bun.lock", "utf8"))].filter(
+  const known = lockedVersions(before.stdout)
+  const added = [...lockedVersions(readFileSync("bun.lock", "utf8"))].filter(
     (id) => !known.has(id)
   )
   await Promise.all(added.map(checkAge))
@@ -57,8 +55,7 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
-/** Every registry package in a lockfile, as `name@version`. */
-function versions(lockfile) {
+function lockedVersions(lockfile) {
   const { packages } = JSON.parse(lockfile.replace(/,(\s*[}\]])/g, "$1"))
   return new Set(
     Object.values(packages)

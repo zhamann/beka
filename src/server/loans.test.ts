@@ -81,8 +81,7 @@ describe("loans", () => {
       "Summit 9%",
       "Lakeview",
     ])
-    // $15,200.00 × 9.25% ÷ 12
-    expect(rankDebts(db)[0].monthlyInterest).toBe(117_17)
+    expect(rankDebts(db)[0]!.monthlyInterest).toBe(117_17)
 
     recordBalance(db, small.id, 0, "2026-11-06")
     expect(rankDebts(db, "balance")[0]).toMatchObject({

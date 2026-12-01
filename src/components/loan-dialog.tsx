@@ -7,15 +7,18 @@ import {
   readAccountFields,
 } from "@/components/account-fields"
 import { BalanceFields, readBalance } from "@/components/balance-fields"
-import { FormDialog, resetOnClose } from "@/components/form-dialog"
+import {
+  FormDialog,
+  resetOnClose,
+  type Closable,
+} from "@/components/form-dialog"
 import { SelectField, TextField } from "@/components/form-fields"
-import { number, optionalNumber } from "@/lib/form"
+import { number, optionalNumber, oneOf } from "@/lib/form"
 import { LOAN_TYPE_LABELS, LOAN_TYPES, type LoanType } from "@/lib/loans"
 import { centsToInput } from "@/lib/money"
 import type { Member } from "@/server/household"
 import type { Loan } from "@/server/loans"
 
-/** Adds a loan with its terms and balance owed, or edits `loan`. */
 function LoanDialogForm({
   loan,
   members,
@@ -25,8 +28,7 @@ function LoanDialogForm({
   loan?: Loan
   members: Member[]
   trigger: ReactElement
-  onClosed: () => void
-}) {
+} & Closable) {
   const [loanType, setLoanType] = useState<LoanType>(
     loan?.loanType ?? "student"
   )
@@ -38,7 +40,6 @@ function LoanDialogForm({
       trigger={trigger}
       submitLabel={loan ? "Save" : "Add loan"}
       onSubmit={(form) => {
-        // The loan schema drops `kind`; loans are always loans.
         const input = readAccountFields(form)
         const terms = {
           loanType,
@@ -63,7 +64,9 @@ function LoanDialogForm({
         name="loanType"
         label="Type"
         value={loanType}
-        onChange={(event) => setLoanType(event.target.value as LoanType)}
+        onChange={(event) =>
+          setLoanType(oneOf(LOAN_TYPES, event.target.value, loanType))
+        }
         options={LOAN_TYPES.map((value) => ({
           value,
           label: LOAN_TYPE_LABELS[value],

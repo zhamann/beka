@@ -3,7 +3,6 @@ import { today } from "@/lib/dates"
 import { optionalNumber, text } from "@/lib/form"
 import { centsToInput } from "@/lib/money"
 
-/** An amount and the date it was true on. */
 export function BalanceFields({
   label = "Balance",
   description,
@@ -32,7 +31,6 @@ export function BalanceFields({
   )
 }
 
-/** The balance from `BalanceFields`, or null when the amount is blank. */
 export function readBalance(form: FormData) {
   const amount = optionalNumber(form, "amount")
   return amount === null ? null : { amount, asOf: text(form, "asOf") }

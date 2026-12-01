@@ -2,7 +2,6 @@ import {
   IconArchive,
   IconArchiveOff,
   IconDots,
-  IconPencil,
   IconTrash,
 } from "@tabler/icons-react"
 import { actions } from "astro:actions"
@@ -21,21 +20,17 @@ import {
 import type { Account } from "@/server/accounts"
 import { reloadWith } from "@/lib/reload"
 
-/** Update, edit, archive, and delete buttons for an account's page. */
 export function AccountActions({
   account,
   editDialog,
   backTo,
 }: {
   account: Account
-  /** The kind-specific edit dialog, given its trigger. */
-  editDialog: (trigger: ReactElement) => ReactElement
-  /** Where to go after deleting. */
+  editDialog: ReactElement
   backTo: string
 }) {
   const [pending, startTransition] = useTransition()
   const [deleting, setDeleting] = useState(false)
-  // Links ending in #update, like the Dashboard's reminders, open the dialog.
   const [updating, setUpdating] = useState(
     () => typeof location !== "undefined" && location.hash === "#update"
   )
@@ -59,12 +54,7 @@ export function AccountActions({
         onOpenChange={setUpdating}
         trigger={<Button>Update balance</Button>}
       />
-      {editDialog(
-        <Button variant="outline">
-          <IconPencil />
-          Edit
-        </Button>
-      )}
+      {editDialog}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={

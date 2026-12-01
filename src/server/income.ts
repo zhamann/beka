@@ -1,7 +1,10 @@
 import type { DatabaseSync } from "node:sqlite"
 
+import type { z } from "astro/zod"
+
 import {
   DEDUCTION_TYPES,
+  isDeductionType,
   simulateYear,
   splitDeposit,
   typicalPaycheck,
@@ -25,8 +28,7 @@ import {
   translate,
 } from "./errors"
 import { listMembers, type Member } from "./household"
-
-// Jobs
+import { jobRow, otherIncomeRow, splitRow } from "./income-rows"
 
 export type JobInput = Omit<JobSetup, "id"> & {
   depositAccountId: number | null
@@ -38,67 +40,40 @@ export interface Job extends JobInput {
   memberName: string
 }
 
-interface JobRow {
-  id: number
-  member_id: number
-  memberName: string
-  employer: string
-  pay: string
-  schedule: string
-  business_day_rule: BusinessDayRule
-  w4: string
-  state_tax: string | null
-  local_tax: string | null
-  deductions: string
-  employer_contributions: string
-  bonus: string | null
-  deposit_account_id: number | null
-}
-
-const parse = <T>(json: string | null): T | null =>
-  json === null ? null : (JSON.parse(json) as T)
-
-function toJob(db: DatabaseSync, row: JobRow): Job {
+function toJob(db: DatabaseSync, row: z.output<typeof jobRow>): Job {
   return {
-    id: row.id,
-    memberId: row.member_id,
-    memberName: row.memberName,
-    employer: row.employer,
-    pay: JSON.parse(row.pay) as Job["pay"],
-    schedule: JSON.parse(row.schedule) as Job["schedule"],
-    businessDayRule: row.business_day_rule,
-    w4: JSON.parse(row.w4) as Job["w4"],
-    stateTax: parse(row.state_tax),
-    localTax: parse(row.local_tax),
-    deductions: JSON.parse(row.deductions) as Job["deductions"],
-    employerContributions: JSON.parse(
-      row.employer_contributions
-    ) as Job["employerContributions"],
-    bonus: parse(row.bonus),
-    depositAccountId: row.deposit_account_id,
-    splits: db
-      .prepare(
-        "SELECT account_id AS accountId, mode, value FROM job_splits WHERE job_id = ? ORDER BY position"
-      )
-      .all(row.id) as unknown as Split[],
+    ...row,
+    splits: splitRow
+      .array()
+      .parse(
+        db
+          .prepare(
+            "SELECT account_id AS accountId, mode, value FROM job_splits WHERE job_id = ? ORDER BY position"
+          )
+          .all(row.id)
+      ),
   }
 }
 
 const jobSelect = `SELECT j.*, m.name AS memberName FROM jobs j JOIN members m ON m.id = j.member_id`
 
-/** Every job, grouped by person and sorted by employer. */
 export function listJobs(db: DatabaseSync): Job[] {
-  const rows = db
-    .prepare(
-      `${jobSelect} ORDER BY m.name COLLATE NOCASE, j.employer COLLATE NOCASE`
+  return jobRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          `${jobSelect} ORDER BY m.name COLLATE NOCASE, j.employer COLLATE NOCASE`
+        )
+        .all()
     )
-    .all() as unknown as JobRow[]
-  return rows.map((row) => toJob(db, row))
+    .map((row) => toJob(db, row))
 }
 
 export function getJob(db: DatabaseSync, id: number): Job {
-  const row = db.prepare(`${jobSelect} WHERE j.id = ?`).get(id) as
-    JobRow | undefined
+  const row = jobRow
+    .optional()
+    .parse(db.prepare(`${jobSelect} WHERE j.id = ?`).get(id))
   if (!row) throw notFound("job")
   return toJob(db, row)
 }
@@ -154,12 +129,22 @@ function writeJob(db: DatabaseSync, input: JobInput, id?: number): number {
   return id
 }
 
-/** A job's settings without its id and the member's name, for the activity log. */
 function describeJob(job: Job): JobInput {
-  const input: Partial<Job> = { ...job }
-  delete input.id
-  delete input.memberName
-  return input as JobInput
+  return {
+    memberId: job.memberId,
+    employer: job.employer,
+    pay: job.pay,
+    schedule: job.schedule,
+    businessDayRule: job.businessDayRule,
+    w4: job.w4,
+    stateTax: job.stateTax,
+    localTax: job.localTax,
+    deductions: job.deductions,
+    employerContributions: job.employerContributions,
+    bonus: job.bonus,
+    depositAccountId: job.depositAccountId,
+    splits: job.splits,
+  }
 }
 
 export function createJob(db: DatabaseSync, input: JobInput): Job {
@@ -207,12 +192,9 @@ export function deleteJob(db: DatabaseSync, id: number) {
   })
 }
 
-// Other income
-
 export interface OtherIncomeInput {
   memberId: number
   name: string
-  /** Cents deposited each time. */
   amount: number
   schedule: Schedule
   businessDayRule: BusinessDayRule
@@ -225,47 +207,26 @@ export interface OtherIncome extends OtherIncomeInput {
   memberName: string
 }
 
-interface OtherIncomeRow {
-  id: number
-  member_id: number
-  memberName: string
-  name: string
-  amount: number
-  schedule: string
-  business_day_rule: BusinessDayRule
-  taxable: number
-  account_id: number | null
-}
-
-const toOtherIncome = (row: OtherIncomeRow): OtherIncome => ({
-  id: row.id,
-  memberId: row.member_id,
-  memberName: row.memberName,
-  name: row.name,
-  amount: row.amount,
-  schedule: JSON.parse(row.schedule) as OtherIncome["schedule"],
-  businessDayRule: row.business_day_rule,
-  taxable: row.taxable === 1,
-  accountId: row.account_id,
-})
-
 const otherSelect = `SELECT o.*, m.name AS memberName FROM other_income o JOIN members m ON m.id = o.member_id`
 
 export function listOtherIncome(db: DatabaseSync): OtherIncome[] {
-  return (
-    db
-      .prepare(
-        `${otherSelect} ORDER BY m.name COLLATE NOCASE, o.name COLLATE NOCASE`
-      )
-      .all() as unknown as OtherIncomeRow[]
-  ).map(toOtherIncome)
+  return otherIncomeRow
+    .array()
+    .parse(
+      db
+        .prepare(
+          `${otherSelect} ORDER BY m.name COLLATE NOCASE, o.name COLLATE NOCASE`
+        )
+        .all()
+    )
 }
 
 export function getOtherIncome(db: DatabaseSync, id: number): OtherIncome {
-  const row = db.prepare(`${otherSelect} WHERE o.id = ?`).get(id) as
-    OtherIncomeRow | undefined
-  if (!row) throw notFound("income")
-  return toOtherIncome(row)
+  const income = otherIncomeRow
+    .optional()
+    .parse(db.prepare(`${otherSelect} WHERE o.id = ?`).get(id))
+  if (!income) throw notFound("income")
+  return income
 }
 
 function writeOtherIncome(
@@ -355,8 +316,6 @@ export function deleteOtherIncome(db: DatabaseSync, id: number) {
   })
 }
 
-// The year's deposits and totals
-
 export interface DepositPart {
   accountId: number | null
   accountName: string | null
@@ -370,7 +329,6 @@ export interface Deposit {
   source:
     | { kind: "job"; jobId: number; employer: string; paycheck: Paycheck }
     | { kind: "other"; incomeId: number; name: string; taxable: boolean }
-  /** Cents deposited across every account. */
   amount: number
   parts: DepositPart[]
 }
@@ -382,15 +340,11 @@ export interface Totals {
   medicare: number
   state: number
   local: number
-  /** Traditional and Roth deferrals, 457(b) included. */
   retirement: number
   hsa: number
-  /** Every other deduction: insurance premiums, FSAs, dues, … */
   otherDeductions: number
   employer: number
-  /** Income outside payroll. */
   otherIncome: number
-  /** Cents deposited: take-home pay plus other income. */
   deposited: number
 }
 
@@ -409,6 +363,9 @@ const emptyTotals = (): Totals => ({
   deposited: 0,
 })
 
+const isTotalKey = (key: string): key is keyof Totals =>
+  Object.hasOwn(emptyTotals(), key)
+
 function addPaycheck(totals: Totals, paycheck: Paycheck) {
   totals.gross += paycheck.gross
   totals.federal += paycheck.taxes.federal
@@ -417,8 +374,9 @@ function addPaycheck(totals: Totals, paycheck: Paycheck) {
   totals.state += paycheck.taxes.state
   totals.local += paycheck.taxes.local
   for (const line of [...paycheck.pretax, ...paycheck.posttax]) {
-    const limit =
-      DEDUCTION_TYPES[line.type as keyof typeof DEDUCTION_TYPES]?.limit
+    const limit = isDeductionType(line.type)
+      ? DEDUCTION_TYPES[line.type].limit
+      : null
     if (limit === "hsa") totals.hsa += line.amount
     else if (limit) totals.retirement += line.amount
     else totals.otherDeductions += line.amount
@@ -436,13 +394,10 @@ export interface IncomeYear {
   deposits: Deposit[]
   byMember: { member: Member; totals: Totals }[]
   household: Totals
-  /** Each person's deposits for the year ÷ 12, rounded, then added: the Dashboard's Income. */
   monthly: number
-  /** A regular paycheck for each job, for its breakdown. */
   typical: Map<number, Paycheck>
 }
 
-/** Every deposit in `year` from jobs and other income, with yearly totals. */
 export function incomeYear(db: DatabaseSync, year: number): IncomeYear {
   const members = listMembers(db)
   const jobs = listJobs(db)
@@ -450,14 +405,14 @@ export function incomeYear(db: DatabaseSync, year: number): IncomeYear {
   const accountNames = new Map<number, string>()
   const accountName = (id: number | null) => {
     if (id === null) return null
-    if (!accountNames.has(id)) accountNames.set(id, getAccount(db, id).name)
-    return accountNames.get(id)!
+    const name = accountNames.get(id) ?? getAccount(db, id).name
+    accountNames.set(id, name)
+    return name
   }
   const parts = (amount: number, mainId: number | null, splits: Split[]) =>
-    splitDeposit(amount, mainId, splits).map((part) => ({
-      ...part,
-      accountName: accountName(part.accountId),
-    }))
+    splitDeposit(amount, mainId, splits).map((part) =>
+      Object.assign(part, { accountName: accountName(part.accountId) })
+    )
 
   const deposits: Deposit[] = []
   const typical = new Map<number, Paycheck>()
@@ -472,7 +427,8 @@ export function incomeYear(db: DatabaseSync, year: number): IncomeYear {
       if (check) typical.set(job.id, check)
     }
     for (const paycheck of result.paychecks) {
-      const job = memberJobs.find((j) => j.id === paycheck.jobId)!
+      const job = memberJobs.find((j) => j.id === paycheck.jobId)
+      if (!job) continue
       addPaycheck(totals, paycheck)
       deposits.push({
         date: paycheck.date,
@@ -516,21 +472,18 @@ export function incomeYear(db: DatabaseSync, year: number): IncomeYear {
 
   const household = emptyTotals()
   for (const { totals } of byMember) {
-    for (const key of Object.keys(household) as (keyof Totals)[])
+    for (const key of Object.keys(household).filter(isTotalKey))
       household[key] += totals[key]
   }
-  deposits.sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) || a.memberName.localeCompare(b.memberName)
-  )
   return {
     year,
     taxTablesCurrent,
-    deposits,
+    deposits: deposits.toSorted(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.memberName.localeCompare(b.memberName)
+    ),
     byMember,
     household,
-    // Each person's month rounded to the cent, then added, so the Income
-    // page's sum and the Dashboard show the same household figure.
     monthly: byMember.reduce(
       (sum, { totals }) => sum + Math.round(totals.deposited / 12),
       0

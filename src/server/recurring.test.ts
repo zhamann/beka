@@ -68,7 +68,6 @@ const monthly = (
   )
 const suggestions = (on: string) =>
   listRecurring(db, { statuses: ["suggested"], on })
-/** Imports as if it were `on`, so suggestions don't depend on the real date. */
 const load = (rows: ImportRow[], on: string) =>
   importTransactions(db, rows, "", on)
 
@@ -102,7 +101,7 @@ describe("finding recurring payments", () => {
       ],
       "2026-11-01"
     )
-    const [suggestion] = suggestions("2026-11-01")
+    const suggestion = suggestions("2026-11-01")[0]!
     expect(suggestion).toMatchObject({
       merchant: "Club Fitness",
       frequency: "monthly",
@@ -120,7 +119,6 @@ describe("finding recurring payments", () => {
     })
     expect(payment.charges).toHaveLength(10)
 
-    // New charges link on import; the one-off stays plain spending.
     load(
       [
         charge("Club Fitness", "2026-11-05", 27.99),
@@ -137,7 +135,7 @@ describe("finding recurring payments", () => {
       140.0,
     ]
     load(monthly("Ameren", amounts, "Bills & Utilities"), "2026-11-01")
-    const [suggestion] = suggestions("2026-11-01")
+    const suggestion = suggestions("2026-11-01")[0]!
     expect(suggestion).toMatchObject({ frequency: "monthly", matchMode: "any" })
     confirmRecurring(db, suggestion.id)
     const total = amounts.reduce((sum, a) => sum + Math.round(a * 100), 0)
@@ -155,7 +153,7 @@ describe("finding recurring payments", () => {
       ],
       "2026-11-01"
     )
-    const [suggestion] = suggestions("2026-11-01")
+    const suggestion = suggestions("2026-11-01")[0]!
     expect(suggestion.frequency).toBe("yearly")
     confirmRecurring(db, suggestion.id)
     expect(getRecurring(db, suggestion.id, "2026-11-01")).toMatchObject({
@@ -177,7 +175,7 @@ describe("finding recurring payments", () => {
     expect(suggestions("2026-11-01").map((s) => s.merchant)).toEqual([
       "Spotify",
     ])
-    dismissRecurring(db, suggestions("2026-11-01")[0].id)
+    dismissRecurring(db, suggestions("2026-11-01")[0]!.id)
     load(
       [charge("Spotify", "2026-11-05", 11.99, "Entertainment & Rec.")],
       "2026-11-06"
@@ -234,14 +232,14 @@ describe("finding recurring payments", () => {
   })
 })
 
-describe("recurring payments", () => {
-  const gym = () => {
-    load(monthly("Gym", [30, 30, 30, 30]), "2026-05-01")
-    const [suggestion] = suggestions("2026-05-01")
-    confirmRecurring(db, suggestion.id)
-    return suggestion.id
-  }
+const gym = () => {
+  load(monthly("Gym", [30, 30, 30, 30]), "2026-05-01")
+  const suggestion = suggestions("2026-05-01")[0]!
+  confirmRecurring(db, suggestion.id)
+  return suggestion.id
+}
 
+describe("recurring payments", () => {
   it("asks whether a payment ended after missed charges", () => {
     const id = gym()
     expect(getRecurring(db, id, "2026-05-20").overdue).toBe(false)
@@ -302,21 +300,20 @@ describe("recurring payments", () => {
       ],
       "2026-02-02"
     )
-    const [fee] = listRecurring(db, { on: "2026-11-06" })
+    const fee = listRecurring(db, { on: "2026-11-06" })[0]!
     expect(fee).toMatchObject({
       name: "Travel Miles annual fee",
       amount: 99_00,
       monthly: 8_25,
       nextCharge: "2027-02-01",
     })
-    // Last year's lower fee belongs too; coffee and club fees don't.
     expect(fee.charges).toHaveLength(2)
     expect(recurringMonthly(db, "2026-11-06")).toBe(8_25)
   })
 
   it("keeps a charge unflagged by hand from being linked again", () => {
     gym()
-    const [latest] = listTransactions(db).transactions
+    const latest = listTransactions(db).transactions[0]!
     expect(latest.recurringName).toBe("Gym")
     setTransactionRecurring(db, latest.id, null)
     createRecurring(db, {
@@ -330,7 +327,7 @@ describe("recurring payments", () => {
       categoryId: null,
       accountId: null,
     })
-    expect(listTransactions(db).transactions[0].recurringId).toBeNull()
+    expect(listTransactions(db).transactions[0]!.recurringId).toBeNull()
   })
 
   it("shows in the import preview which charges will be recurring", () => {

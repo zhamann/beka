@@ -5,7 +5,6 @@ import { handleMessage } from "@/server/agent/mcp"
 import { readBody } from "@/server/body"
 import { getDatabase } from "@/server/database"
 
-/** The largest message the endpoint reads: room for a 15 MB CSV import. */
 const LIMIT = 32 * 1024 * 1024
 
 const json = (body: unknown, status = 200) =>
@@ -14,7 +13,6 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json" },
   })
 
-/** The MCP endpoint (Streamable HTTP, stateless JSON replies) for the household's agent. */
 export const POST: APIRoute = async ({ request }) => {
   const db = getDatabase()
   const key = request.headers
@@ -68,7 +66,6 @@ export const POST: APIRoute = async ({ request }) => {
   return reply ? json(reply) : new Response(null, { status: 202 })
 }
 
-// This server doesn't stream, so there's no event stream to open or session to end.
 export const GET: APIRoute = () =>
   new Response(null, { status: 405, headers: { Allow: "POST" } })
 export const DELETE: APIRoute = () =>

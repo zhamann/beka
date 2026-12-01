@@ -13,8 +13,21 @@ The app is built for any household that self-hosts it, so every optional detail 
 ## Commands
 
 - `bun dev`: start the dev server.
-- `bun run build` / `bun start`: build and run the production server.
-- `bun run verify`: every check CI runs (types, lint, format, tests). `bun install` turns on Git hooks that format and lint staged files on commit and run `verify` on push. `bun run lint` is the only use of Bun's canary, pinned in `tools/lint`, because `bun lint` isn't in a stable release yet.
+- `bun run build` / `bun run preview`: build and run the production server.
+- `bun run verify`: every check CI runs (types, lint, format, tests). `bun install` turns on Git hooks that format and lint staged files on commit and run `verify` on push. `bun run lint` is the only use of Bun's canary, pinned in `tools/lint`, because `bun lint` isn't in a stable release yet. It's the only linter: don't add oxlint, ESLint or a lint plugin package.
+
+## Code
+
+- Follow what the lint rules say. Don't silence a rule. If one is wrong for this app, say so in the pull request.
+- No comments, apart from a single-line `// WARNING:` for a hazard someone will step on again. Make the code explain itself with names, types and small functions. Reasons go in the pull request. `bun lint` can't read `.astro` files, so keep their frontmatter to imports and props and put the logic in `.ts` modules.
+- Parse anything from outside or from storage (request bodies, MCP input, database rows, stored JSON, `sessionStorage`) with zod or a type guard instead of casting. Row schemas sit beside the queries in `src/server/`.
+- Read settings only through `readConfig()` in `src/server/config.ts`.
+
+## Tests
+
+- Use the real implementation: a real SQLite database, the app's own operations. Use spies only to observe.
+- Never read or write `process.env` in a test. Pass settings in instead: `handleRequest(config)` for the middleware, `useDataDir(dir)` for code that opens the shared database.
+- Put tests beside their subject as `name.test.ts`, and use `it.each` for tables of cases.
 
 ## UI conventions
 
@@ -42,7 +55,7 @@ The app is built for any household that self-hosts it, so every optional detail 
 - Money is stored as integer cents. Dates are `YYYY-MM-DD` text.
 - Schema changes are new numbered files in `src/server/migrations/`, applied in order at startup. Never edit a shipped migration.
 - Mutations are operations in `src/actions/` (`op({ description, input, handler })`), validated with `astro/zod` and wrapped in `run`, which maps `BekaError`s to action errors. `src/actions/index.ts` turns each into an Astro Action for the app and lists them in `operations`, which the agent's MCP tools reuse, so every new operation needs a description written for an AI agent. After a successful mutation the client reloads, so pages always render from the database.
-- Tests use Vitest against an in-memory database (`openDatabase(":memory:")`).
+- Tests use Vitest against an in-memory database (`openDatabase(":memory:")`), or a temporary folder through `useDataDir` when the code under test opens the shared database.
 
 ## Paycheck calculator
 
@@ -54,7 +67,7 @@ The app is built for any household that self-hosts it, so every optional detail 
 
 - Amounts are cents with negative meaning money out. A category's type (`spending`, `income`, `excluded`) decides where its transactions count; `Uncategorized` is built in and counts as spending.
 - Uploads go through `previewImport` (nothing saved) and then `importTransactions`. Duplicates are rows already stored with the same account, date, amount, and description; repeats inside one file are kept.
-- `aiInstructions` builds the guide for the AI that prepares uploads from the current categories, accounts, and each merchant's category history.
+- `aiInstructions` (`src/server/import-instructions.ts`) builds the guide for the AI that prepares uploads from the current categories, accounts, and each merchant's category history.
 
 ## Recurring
 
@@ -78,4 +91,4 @@ The app is built for any household that self-hosts it, so every optional detail 
 - PR titles and commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `build:`, `docs:`, `test:`, `refactor:`).
 - PRs are squash-merged once CI passes.
 - Each PR carries its own tests and README updates.
-- Never commit real financial data. Personal seed files go in `local/`, which git ignores; `sample/` holds the made-up household for development and screenshots (`bun seed sample/seed.json` against `bun dev`). Don't add Playwright as a dependency.
+- Never commit real financial data. Personal seed files go in `local/`, which git ignores; `sample/` holds the made-up household for development and screenshots (POST `/dev/seed?file=sample/seed.json` to `bun dev`). Don't add Playwright as a dependency.

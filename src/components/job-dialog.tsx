@@ -13,7 +13,11 @@ import {
   type AmountDraft,
 } from "@/components/amount-rule-input"
 import { ConfirmDelete } from "@/components/confirm-delete"
-import { FormDialog, resetOnClose } from "@/components/form-dialog"
+import {
+  FormDialog,
+  resetOnClose,
+  type Closable,
+} from "@/components/form-dialog"
 import { MoneyInput } from "@/components/form-fields"
 import {
   BUSINESS_DAY_RULES,
@@ -46,12 +50,17 @@ import {
   type DeductionType,
   type EmployerContributionType,
   type TaxTreatment,
+  DEDUCTION_TYPE_KEYS,
+  EMPLOYER_CONTRIBUTION_TYPE_KEYS,
+  TAX_TREATMENTS,
 } from "@/lib/paycheck/paycheck"
 import type { BusinessDayRule } from "@/lib/paycheck/schedule"
 import type { FilingStatus } from "@/lib/paycheck/tax-years"
 import type { Account } from "@/server/accounts"
 import type { Member } from "@/server/household"
 import type { Job } from "@/server/income"
+import { oneOf } from "@/lib/form"
+import { FILING_STATUSES } from "@/lib/paycheck/tax-years"
 
 let nextKey = 0
 
@@ -115,7 +124,6 @@ const fromTax = (tax: TaxDraft) =>
           tax.bonusPercent.trim() === "" ? null : draftNumber(tax.bonusPercent),
       }
 
-/** A dollar amount as typed, rewritten like "1,234.50" when it's a number. */
 const dollars = (value: string) => {
   const raw = value.replace(/[$,\s]/g, "")
   return raw !== "" && Number.isFinite(Number(raw))
@@ -128,7 +136,7 @@ const dollars = (value: string) => {
 
 const toDollars = (value: string) =>
   value.trim() === "" ? 0 : draftNumber(value)
-const fromRule = <T extends AmountDraft>({ mode, value }: T) => ({
+const fromRule = ({ mode, value }: AmountDraft) => ({
   mode,
   value: draftNumber(value),
 })
@@ -140,7 +148,6 @@ function TaxFields({
   onChange,
 }: {
   label: string
-  /** The form path errors use, like "stateTax". */
   name: string
   value: TaxDraft
   onChange: (tax: TaxDraft) => void
@@ -155,7 +162,14 @@ function TaxFields({
           className="w-full"
           value={value.mode}
           onChange={(event) =>
-            onChange({ ...value, mode: event.target.value as TaxDraft["mode"] })
+            onChange({
+              ...value,
+              mode: oneOf(
+                ["none", "percent", "amount"],
+                event.target.value,
+                value.mode
+              ),
+            })
           }
         >
           <NativeSelectOption value="none">None</NativeSelectOption>
@@ -216,10 +230,6 @@ function RowButton({ label, onClick }: { label: string; onClick: () => void }) {
   )
 }
 
-/**
- * A part of the form that can fold away, showing a one-line summary of what
- * it holds. It starts open when it holds anything beyond the defaults.
- */
 function FoldSection({
   title,
   summary,
@@ -280,7 +290,21 @@ function RemoveButton({
   )
 }
 
-/** Adds a job paid through payroll, or edits `job`. */
+const update = <T extends { key: number }>(
+  set: (fn: (rows: T[]) => T[]) => void,
+  key: number,
+  change: Partial<T>
+) =>
+  set((rows) =>
+    rows.map((row) => (row.key === key ? { ...row, ...change } : row))
+  )
+const remove = <T extends { key: number }>(
+  set: (fn: (rows: T[]) => T[]) => void,
+  key: number
+) => set((rows) => rows.filter((row) => row.key !== key))
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
 function JobDialogForm({
   job,
   members,
@@ -290,11 +314,9 @@ function JobDialogForm({
 }: {
   job?: Job
   members: Member[]
-  /** Accounts a paycheck can be deposited to. */
   accounts: Account[]
   trigger: ReactElement
-  onClosed: () => void
-}) {
+} & Closable) {
   const ids = useId()
   const [memberId, setMemberId] = useState(
     String(job?.memberId ?? members[0]?.id ?? "")
@@ -319,7 +341,6 @@ function JobDialogForm({
   const [rule, setRule] = useState<BusinessDayRule>(
     job?.businessDayRule ?? "previous"
   )
-  // A new job asks for its filing status rather than assuming one.
   const [filingStatus, setFilingStatus] = useState<FilingStatus | "">(
     job?.w4.filingStatus ?? ""
   )
@@ -395,19 +416,6 @@ function JobDialogForm({
       })) ?? []
   )
 
-  const update = <T extends { key: number }>(
-    set: (fn: (rows: T[]) => T[]) => void,
-    key: number,
-    change: Partial<T>
-  ) =>
-    set((rows) =>
-      rows.map((row) => (row.key === key ? { ...row, ...change } : row))
-    )
-  const remove = <T extends { key: number }>(
-    set: (fn: (rows: T[]) => T[]) => void,
-    key: number
-  ) => set((rows) => rows.filter((row) => row.key !== key))
-
   function payload() {
     return {
       memberId: Number(memberId),
@@ -424,7 +432,7 @@ function JobDialogForm({
       schedule: fromDraft(schedule),
       businessDayRule: rule,
       w4: {
-        filingStatus: filingStatus as FilingStatus,
+        filingStatus,
         multipleJobs,
         dependentsAmount: toDollars(dependents),
         otherIncome: toDollars(otherIncome),
@@ -481,8 +489,6 @@ function JobDialogForm({
     ]
       .filter(Boolean)
       .join(" and ") || "None"
-  const plural = (n: number, word: string) =>
-    `${n} ${word}${n === 1 ? "" : "s"}`
   const deductionSummary =
     deductions.length + contributions.length === 0
       ? "None"
@@ -568,7 +574,7 @@ function JobDialogForm({
               className="w-full"
               value={payType}
               onChange={(e) =>
-                setPayType(e.target.value as "salary" | "hourly")
+                setPayType(oneOf(["salary", "hourly"], e.target.value, payType))
               }
             >
               <NativeSelectOption value="salary">Salary</NativeSelectOption>
@@ -637,7 +643,15 @@ function JobDialogForm({
             id={`${ids}-rule`}
             className="w-full"
             value={rule}
-            onChange={(e) => setRule(e.target.value as BusinessDayRule)}
+            onChange={(e) =>
+              setRule(
+                oneOf(
+                  BUSINESS_DAY_RULES.map((option) => option.value),
+                  e.target.value,
+                  rule
+                )
+              )
+            }
           >
             {BUSINESS_DAY_RULES.map((option) => (
               <NativeSelectOption key={option.value} value={option.value}>
@@ -667,7 +681,15 @@ function JobDialogForm({
               className="w-full"
               name="w4.filingStatus"
               value={filingStatus}
-              onChange={(e) => setFilingStatus(e.target.value as FilingStatus)}
+              onChange={(e) =>
+                setFilingStatus(
+                  oneOf(
+                    FILING_STATUSES,
+                    e.target.value,
+                    filingStatus || "single"
+                  )
+                )
+              }
             >
               <NativeSelectOption value="" disabled>
                 Choose from your W-4
@@ -787,7 +809,11 @@ function JobDialogForm({
                 className="w-full"
                 value={d.type}
                 onChange={(e) => {
-                  const type = e.target.value as DeductionType
+                  const type = oneOf(
+                    DEDUCTION_TYPE_KEYS,
+                    e.target.value,
+                    d.type
+                  )
                   const preset = DEDUCTION_TYPES[type]
                   update(setDeductions, d.key, {
                     type,
@@ -799,13 +825,11 @@ function JobDialogForm({
                   })
                 }}
               >
-                {(Object.keys(DEDUCTION_TYPES) as DeductionType[]).map(
-                  (type) => (
-                    <NativeSelectOption key={type} value={type}>
-                      {DEDUCTION_TYPES[type].label}
-                    </NativeSelectOption>
-                  )
-                )}
+                {DEDUCTION_TYPE_KEYS.map((type) => (
+                  <NativeSelectOption key={type} value={type}>
+                    {DEDUCTION_TYPES[type].label}
+                  </NativeSelectOption>
+                ))}
               </NativeSelect>
               <Input
                 aria-label="Name"
@@ -826,7 +850,7 @@ function JobDialogForm({
               label="Amount"
               name={`deductions.${index}.value`}
               value={d}
-              onChange={(rule) => update(setDeductions, d.key, rule)}
+              onChange={(next) => update(setDeductions, d.key, next)}
             />
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               {d.type === "other" && (
@@ -835,7 +859,11 @@ function JobDialogForm({
                   value={d.treatment}
                   onChange={(e) =>
                     update(setDeductions, d.key, {
-                      treatment: e.target.value as TaxTreatment,
+                      treatment: oneOf(
+                        TAX_TREATMENTS,
+                        e.target.value,
+                        d.treatment
+                      ),
                     })
                   }
                 >
@@ -856,7 +884,11 @@ function JobDialogForm({
                   value={d.hsaCoverage}
                   onChange={(e) =>
                     update(setDeductions, d.key, {
-                      hsaCoverage: e.target.value as "self" | "family",
+                      hsaCoverage: oneOf(
+                        ["self", "family"],
+                        e.target.value,
+                        d.hsaCoverage
+                      ),
                     })
                   }
                 >
@@ -923,7 +955,11 @@ function JobDialogForm({
                 className="w-full"
                 value={c.type}
                 onChange={(e) => {
-                  const type = e.target.value as EmployerContributionType
+                  const type = oneOf(
+                    EMPLOYER_CONTRIBUTION_TYPE_KEYS,
+                    e.target.value,
+                    c.type
+                  )
                   update(setContributions, c.key, {
                     type,
                     name:
@@ -933,11 +969,7 @@ function JobDialogForm({
                   })
                 }}
               >
-                {(
-                  Object.keys(
-                    EMPLOYER_CONTRIBUTION_TYPES
-                  ) as EmployerContributionType[]
-                ).map((type) => (
+                {EMPLOYER_CONTRIBUTION_TYPE_KEYS.map((type) => (
                   <NativeSelectOption key={type} value={type}>
                     {EMPLOYER_CONTRIBUTION_TYPES[type]}
                   </NativeSelectOption>
@@ -960,7 +992,7 @@ function JobDialogForm({
                   label="Amount"
                   name={`employerContributions.${index}.value`}
                   value={c}
-                  onChange={(rule) => update(setContributions, c.key, rule)}
+                  onChange={(next) => update(setContributions, c.key, next)}
                 />
               </div>
             </div>
@@ -1090,7 +1122,7 @@ function JobDialogForm({
                 name={`splits.${index}.value`}
                 percentLabel="% of deposit"
                 value={s}
-                onChange={(rule) => update(setSplits, s.key, rule)}
+                onChange={(next) => update(setSplits, s.key, next)}
               />
             </div>
             <RemoveButton

@@ -6,12 +6,13 @@ import {
 } from "./schedule"
 import { taxYear, type FilingStatus, type TaxYear } from "./tax-years"
 
-/**
- * How a deduction is taxed: before income tax only (like a traditional
- * 401(k)), before income and payroll taxes (like health premiums and HSA
- * through a cafeteria plan), or after taxes.
- */
-export type TaxTreatment = "pretax_income" | "pretax_all" | "posttax"
+export const TAX_TREATMENTS = [
+  "pretax_income",
+  "pretax_all",
+  "posttax",
+] as const
+
+export type TaxTreatment = (typeof TAX_TREATMENTS)[number]
 
 export const DEDUCTION_TYPES = {
   traditional_401k: {
@@ -73,6 +74,12 @@ export const DEDUCTION_TYPES = {
 
 export type DeductionType = keyof typeof DEDUCTION_TYPES
 
+export const isDeductionType = (value: string): value is DeductionType =>
+  Object.hasOwn(DEDUCTION_TYPES, value)
+
+export const DEDUCTION_TYPE_KEYS =
+  Object.keys(DEDUCTION_TYPES).filter(isDeductionType)
+
 export const EMPLOYER_CONTRIBUTION_TYPES = {
   retirement_match: "Retirement match",
   hsa: "HSA contribution",
@@ -81,7 +88,15 @@ export const EMPLOYER_CONTRIBUTION_TYPES = {
 
 export type EmployerContributionType = keyof typeof EMPLOYER_CONTRIBUTION_TYPES
 
-/** A rule like "6% of pay" or "$150 a check". `value` is a percent or cents. */
+export const isEmployerContributionType = (
+  value: string
+): value is EmployerContributionType =>
+  Object.hasOwn(EMPLOYER_CONTRIBUTION_TYPES, value)
+
+export const EMPLOYER_CONTRIBUTION_TYPE_KEYS = Object.keys(
+  EMPLOYER_CONTRIBUTION_TYPES
+).filter(isEmployerContributionType)
+
 export interface AmountRule {
   mode: "percent" | "amount"
   value: number
@@ -90,11 +105,8 @@ export interface AmountRule {
 export interface DeductionSetup extends AmountRule {
   name: string
   type: DeductionType
-  /** Only for `other`; preset types have their treatment built in. */
   treatment: TaxTreatment
-  /** Whether a percent deduction also comes out of bonuses. */
   appliesToBonus: boolean
-  /** For HSA deductions: which yearly limit applies. */
   hsaCoverage: "self" | "family"
 }
 
@@ -105,44 +117,36 @@ export interface EmployerContributionSetup extends AmountRule {
 
 export interface W4 {
   filingStatus: FilingStatus
-  /** Step 2: multiple jobs or a spouse who works. */
   multipleJobs: boolean
-  /** Step 3, cents a year. */
   dependentsAmount: number
-  /** Step 4(a), cents a year. */
   otherIncome: number
-  /** Step 4(b), cents a year. */
   deductions: number
-  /** Step 4(c), cents a paycheck. */
   extraWithholding: number
 }
 
 export interface LocalTaxSetup extends AmountRule {
-  /** A separate percent for bonuses; `null` uses `value` when it's a percent. */
   bonusPercent: number | null
 }
 
 export interface BonusSetup {
-  /** Percent of annual salary, or cents per payout. */
   mode: "percent" | "amount"
   value: number
   schedule: Schedule
-  /** Paid on the regular paycheck that day instead of as its own deposit. */
   withPaycheck: boolean
 }
+
+export type CentsPerYear = number
 
 export interface JobSetup {
   id: number
   memberId: number
   employer: string
   pay:
-    | { type: "salary"; /** Cents a year. */ annual: number }
+    | { type: "salary"; annual: CentsPerYear }
     | {
         type: "hourly"
-        /** Cents an hour. */
         rate: number
         hoursPerPeriod: number
-        /** Overtime hours a period, paid at 1.5×. */
         overtimeHours: number
       }
   schedule: Schedule
@@ -158,16 +162,13 @@ export interface JobSetup {
 export interface PaycheckLine {
   name: string
   type: DeductionType | EmployerContributionType
-  /** Cents. */
   amount: number
 }
 
 export interface Paycheck {
   jobId: number
   date: string
-  /** Cents of regular pay. */
   regular: number
-  /** Cents of bonus. */
   bonus: number
   gross: number
   pretax: PaycheckLine[]
@@ -180,9 +181,7 @@ export interface Paycheck {
   }
   posttax: PaycheckLine[]
   employer: PaycheckLine[]
-  /** Cents deposited. */
   net: number
-  /** Deductions held at a yearly limit on this check, by name. */
   limited: string[]
 }
 
@@ -192,14 +191,14 @@ export function treatmentOf(deduction: DeductionSetup): TaxTreatment {
   return DEDUCTION_TYPES[deduction.type].treatment ?? deduction.treatment
 }
 
-/** Federal withholding on regular wages: Pub 15-T Worksheet 1A, in cents. */
+const dollars = (cents: number) => cents / 100
+
 export function federalWithholding(
   figures: TaxYear,
   w4: W4,
   taxableWages: number,
   periods: number
 ): number {
-  const dollars = (cents: number) => cents / 100
   const annual = dollars(taxableWages) * periods + dollars(w4.otherIncome)
   const subtract =
     dollars(w4.deductions) +
@@ -209,13 +208,12 @@ export function federalWithholding(
     figures.withholding[w4.filingStatus][
       w4.multipleJobs ? "checkbox" : "standard"
     ]
-  const row = [...table].reverse().find((r) => adjusted >= r.atLeast)!
-  const tentative = row.base + (adjusted - row.atLeast) * row.rate
+  const row = table.findLast((r) => adjusted >= r.atLeast)
+  const tentative = row ? row.base + (adjusted - row.atLeast) * row.rate : 0
   const perPeriod = tentative / periods - dollars(w4.dependentsAmount) / periods
   return round(Math.max(0, perPeriod) * 100) + w4.extraWithholding
 }
 
-/** Cents of regular pay each period. */
 export function regularPay(job: JobSetup): number {
   if (job.pay.type === "salary") {
     return round(job.pay.annual / PERIODS_PER_YEAR[job.schedule.kind])
@@ -238,11 +236,9 @@ export function bonusAmount(job: JobSetup): number {
 const ruleAmount = (rule: AmountRule, base: number) =>
   rule.mode === "percent" ? round((base * rule.value) / 100) : rule.value
 
-/** A person's age on December 31, for catch-up limits. */
 const ageAt = (year: number, birthYear: number | null) =>
   birthYear === null ? null : year - birthYear
 
-/** Yearly limits on one person's contributions, in cents. */
 function personLimits(figures: TaxYear, birthYear: number | null) {
   const age = ageAt(figures.year, birthYear)
   const catchUp =
@@ -271,7 +267,6 @@ interface PayEvent {
   bonus: number
 }
 
-/** Every regular and bonus payment for a job in `year`. */
 function payEvents(job: JobSetup, year: number): PayEvent[] {
   const regular = regularPay(job)
   const events: PayEvent[] = payDates(
@@ -287,28 +282,24 @@ function payEvents(job: JobSetup, year: number): PayEvent[] {
   if (!job.bonus) return events
   const bonus = bonusAmount(job)
   for (const date of payDates(job.bonus.schedule, job.businessDayRule, year)) {
-    // A bonus paid with a paycheck rides on the first paycheck on or after its date.
     const paycheck = job.bonus.withPaycheck
       ? events.find((e) => e.date >= date && e.regular > 0)
       : undefined
     if (paycheck) paycheck.bonus += bonus
     else events.push({ job, date, regular: 0, bonus })
   }
-  return events.sort((a, b) => a.date.localeCompare(b.date))
+  return events.toSorted((a, b) => a.date.localeCompare(b.date))
 }
 
 export interface YearResult {
   year: number
-  /** Whether the app has this year's tax tables, or used the latest it has. */
   taxTablesCurrent: boolean
   paychecks: Paycheck[]
 }
 
-/**
- * Every paycheck for one person's jobs in `year`, assuming today's settings
- * have applied since January 1. Jobs share the person's 401(k) and HSA
- * limits; Social Security and Medicare are withheld per employer.
- */
+const sum = (items: { line: PaycheckLine }[]) =>
+  items.reduce((total, { line }) => total + line.amount, 0)
+
 export function simulateYear(
   jobs: JobSetup[],
   birthYear: number | null,
@@ -324,7 +315,7 @@ export function simulateYear(
 
   const events = jobs
     .flatMap((job) => payEvents(job, year))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.job.id - b.job.id)
+    .toSorted((a, b) => a.date.localeCompare(b.date) || a.job.id - b.job.id)
   const paychecks = events.map(({ job, date, regular, bonus }) => {
     const totals = perJob.get(job.id) ?? {
       ssWages: 0,
@@ -335,7 +326,6 @@ export function simulateYear(
     const gross = regular + bonus
     const limited: string[] = []
 
-    // Employer HSA money counts toward the HSA limit first.
     const employer = job.employerContributions.map((contribution) => {
       let amount = ruleAmount(contribution, regular)
       if (contribution.type === "hsa") {
@@ -380,10 +370,7 @@ export function simulateYear(
     const pretaxAll = lines.filter(
       ({ deduction }) => treatmentOf(deduction) === "pretax_all"
     )
-    const sum = (items: { line: PaycheckLine }[]) =>
-      items.reduce((total, { line }) => total + line.amount, 0)
 
-    // Split pre-tax deductions between regular pay and bonus to tax each part.
     const bonusShare = gross === 0 ? 0 : bonus / gross
     const incomeWages = Math.max(0, gross - sum(pretaxIncome))
     const regularIncomeWages = round(incomeWages * (1 - bonusShare))
@@ -475,7 +462,6 @@ export function simulateYear(
   return { year, taxTablesCurrent: current, paychecks }
 }
 
-/** A typical regular paycheck: the first of the year with no bonus and no limit reached. */
 export function typicalPaycheck(
   result: YearResult,
   jobId: number
@@ -491,14 +477,9 @@ export function typicalPaycheck(
 export interface Split {
   accountId: number
   mode: "percent" | "amount"
-  /** A percent of the deposit, or cents. */
   value: number
 }
 
-/**
- * Divides a deposit between accounts: splits apply in order, each capped at
- * what's left, and the rest goes to the main account.
- */
 export function splitDeposit(
   net: number,
   mainAccountId: number | null,

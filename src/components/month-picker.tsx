@@ -1,7 +1,6 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { formatMonth } from "@/lib/months"
 
-/** Switches the phone view of Spending to another month. */
 export function MonthPicker({
   months,
   value,
@@ -11,7 +10,6 @@ export function MonthPicker({
   months: string[]
   value: string
   param: string
-  /** The id of the section to return to after switching. */
   anchor?: string
 }) {
   return (
@@ -22,7 +20,6 @@ export function MonthPicker({
       onChange={(event) => {
         const url = new URL(window.location.href)
         url.searchParams.set(param, event.target.value)
-        // Come back to the same section rather than the top of the page.
         if (anchor) url.hash = anchor
         window.location.assign(url)
       }}

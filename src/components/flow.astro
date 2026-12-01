@@ -1,29 +1,18 @@
 ---
-/**
- * Where a month's income goes, drawn as a flow: each source runs into Income,
- * which splits into what it pays for and what's left. Every band is as thick
- * as its share of income. Phones drop the sources and keep the split.
- *
- * When the parts come to more than income, the bands that reach them are as
- * thick as income allows and the bars show what they'd need.
- */
 import { IconChevronRight } from "@tabler/icons-react"
 
-import { formatMoney } from "@/lib/money"
+import { formatMoney, type CentsPerMonth } from "@/lib/money"
 
 interface Source {
   label: string
   detail?: string
-  /** Cents a month. */
-  amount: number
+  amount: CentsPerMonth
 }
 
 interface Part {
   label: string
-  /** Cents a month; parts at or under zero are left out. */
-  amount: number
+  amount: CentsPerMonth
   detail?: string
-  /** Its share of income, shown by the label where the detail doesn't fit. */
   share?: string
   href?: string
   tone: keyof typeof TONES
@@ -31,8 +20,7 @@ interface Part {
 
 interface Props {
   label: string
-  /** Cents a month. */
-  income: number
+  income: CentsPerMonth
   incomeHref?: string
   sources: Source[]
   parts: Part[]
@@ -46,7 +34,6 @@ const TONES = {
 
 const { label, income, incomeHref, sources, parts } = Astro.props
 const shownParts = parts.filter((part) => part.amount > 0)
-// The biggest sources get their own band; the rest share one.
 const top = sources.slice(0, 4)
 const rest = sources.slice(4)
 const shownSources = [
@@ -61,7 +48,6 @@ const shownSources = [
     : []),
 ]
 
-/** The height, in pixels, of the whole month's income (or its parts, if more). */
 const FULL = 224
 const GAP = 12
 const total = Math.max(
@@ -71,12 +57,16 @@ const total = Math.max(
 const scale = FULL / total
 const incomeHeight = income * scale
 
-/** Stacks nodes in slots tall enough for their labels, each node centered in its slot. */
-const stack = (heights: number[], minSlot: number) => {
+const stack = <T,>(
+  items: T[],
+  heightOf: (item: T) => number,
+  minSlot: number
+) => {
   let top = 0
-  const nodes = heights.map((height) => {
+  const nodes = items.map((item) => {
+    const height = heightOf(item)
     const slot = Math.max(height, minSlot)
-    const node = { slot, top: top + (slot - height) / 2, height }
+    const node = { item, slot, top: top + (slot - height) / 2, height }
     top += slot + GAP
     return node
   })
@@ -84,25 +74,18 @@ const stack = (heights: number[], minSlot: number) => {
 }
 const sourceTotal = shownSources.reduce((sum, source) => sum + source.amount, 0)
 const left = stack(
-  shownSources.map((source) => (source.amount / sourceTotal) * incomeHeight),
+  shownSources,
+  (source) => (source.amount / sourceTotal) * incomeHeight,
   44
 )
-const right = stack(
-  shownParts.map((part) => part.amount * scale),
-  72
-)
+const right = stack(shownParts, (part) => part.amount * scale, 72)
 const height = Math.max(left.height, right.height, incomeHeight)
 const leftOffset = (height - left.height) / 2
 const rightOffset = (height - right.height) / 2
 const incomeTop = (height - incomeHeight) / 2
-/**
- * Room above the diagram for Income's label. Given room, the label sits over
- * Income's bar; on phones it sits over the whole diagram, clear of the bands.
- */
 const LABEL = 56
 const headroom = Math.max(LABEL - incomeTop, 0)
 
-/** A band from `from` on the left edge to `to` on the right, `size` thick. */
 const band = (from: number, to: number, size: number) =>
   `M0,${from.toFixed(1)} C50,${from.toFixed(1)} 50,${to.toFixed(1)} 100,${to.toFixed(1)} L100,${(to + size).toFixed(1)} C50,${(to + size).toFixed(1)} 50,${(from + size).toFixed(1)} 0,${(from + size).toFixed(1)} Z`
 
@@ -114,12 +97,12 @@ const sourceBands = left.nodes.map((node) => {
 })
 let out = incomeTop
 let unspent = incomeHeight
-const partBands = right.nodes.map((node, index) => {
+const partBands = right.nodes.map((node) => {
   const size = Math.min(node.height, unspent)
   const path = band(out, rightOffset + node.top, size)
   out += size
   unspent -= size
-  return { path, tone: TONES[shownParts[index].tone] }
+  return { path, tone: TONES[node.item.tone] }
 })
 ---
 
@@ -133,10 +116,10 @@ const partBands = right.nodes.map((node, index) => {
       style={{ height: `${height}px`, gap: `${GAP}px` }}
       aria-label="Income sources"
     >
-      {shownSources.map((source, index) => (
+      {left.nodes.map(({ item: source, slot }) => (
         <li
           class="flex flex-col justify-center"
-          style={{ height: `${left.nodes[index].slot}px` }}
+          style={{ height: `${slot}px` }}
         >
           <span class="font-medium">{source.label}</span>
           <span class="text-sm text-muted-foreground tabular-nums">
@@ -206,11 +189,11 @@ const partBands = right.nodes.map((node, index) => {
       ))}
     </svg>
     <div class="relative" style={{ height: `${height}px` }} aria-hidden="true">
-      {right.nodes.map((node, index) => (
+      {right.nodes.map((node) => (
         <span
           class:list={[
             "absolute inset-x-0 rounded-full",
-            TONES[shownParts[index].tone].bar,
+            TONES[node.item.tone].bar,
           ]}
           style={{
             top: `${rightOffset + node.top}px`,
@@ -224,12 +207,12 @@ const partBands = right.nodes.map((node, index) => {
       style={{ height: `${height}px`, gap: `${GAP}px` }}
       aria-label="Where it goes"
     >
-      {shownParts.map((part, index) => {
+      {right.nodes.map(({ item: part, slot }) => {
         const Tag = part.href ? "a" : "div"
         return (
           <li
             class="flex flex-col justify-center"
-            style={{ height: `${right.nodes[index].slot}px` }}
+            style={{ height: `${slot}px` }}
           >
             <Tag
               href={part.href}

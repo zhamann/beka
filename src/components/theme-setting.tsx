@@ -10,17 +10,14 @@ const options = [
   { value: "dark", label: "Dark", icon: IconMoon },
 ] satisfies { value: Theme; label: string; icon: unknown }[]
 
-/** Picks light, dark, or the device's theme, and applies it right away. */
 export function ThemeSetting({ theme: initialTheme }: { theme: Theme }) {
   const [theme, setTheme] = useState(initialTheme)
 
   function change(value: string[]) {
-    // A toggle group lets the pressed item be unpressed; keep a theme picked.
     if (value.length === 0) return
     const next = parseTheme(value[0])
     setTheme(next)
     storeTheme(next)
-    // The layout's inline script applies the theme and watches the device.
     document.documentElement.dataset.theme = next
     window.dispatchEvent(new Event("themechange"))
   }

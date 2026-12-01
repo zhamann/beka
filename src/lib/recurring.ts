@@ -27,7 +27,6 @@ export const TIMES_PER_YEAR: Record<Frequency, number> = {
   yearly: 1,
 }
 
-/** Typical days between charges, and how far off a charge can land. */
 export const INTERVALS: Record<Frequency, { days: number; tolerance: number }> =
   {
     weekly: { days: 7, tolerance: 2 },
@@ -38,7 +37,6 @@ export const INTERVALS: Record<Frequency, { days: number; tolerance: number }> =
     yearly: { days: 365.25, tolerance: 25 },
   }
 
-/** Charges a monthly amount stands for: yearly ÷ 12, quarterly ÷ 3, … */
 export function monthlyEquivalent(
   amount: number,
   frequency: Frequency
@@ -46,5 +44,4 @@ export function monthlyEquivalent(
   return Math.round((amount * TIMES_PER_YEAR[frequency]) / 12)
 }
 
-/** How close a charge must be to a payment's usual amount to count, as a fraction. */
 export const NEAR_AMOUNT = 0.25

@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { listActivity } from "../activity"
-import { closeDatabase, getDatabase } from "../database"
+import { closeDatabase, getDatabase, useDataDir } from "../database"
 import { createAgentKey, revokeAgentKey, verifyAgentKey } from "./keys"
 import { handleMessage } from "./mcp"
 import { QUERY_ROW_LIMIT, queryDatabase } from "./query"
@@ -14,16 +14,23 @@ import { tools } from "./tools"
 let dir: string
 let db: DatabaseSync
 
-// The agent's tools run the app's own actions, which use the app's database.
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-mcp-"))
-  process.env.DATA_DIR = dir
+  useDataDir(dir)
   db = getDatabase()
 })
 afterEach(() => {
   closeDatabase()
   rmSync(dir, { recursive: true, force: true })
 })
+
+function jsonOrText(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
 
 const call = async (name: string, args: unknown = {}) => {
   const reply = (await handleMessage(db, {
@@ -32,17 +39,14 @@ const call = async (name: string, args: unknown = {}) => {
     method: "tools/call",
     params: { name, arguments: args },
   })) as { result: { content: { text: string }[]; isError?: boolean } }
-  const text = reply.result.content[0].text
-  let value: unknown = text
-  try {
-    value = JSON.parse(text)
-  } catch {
-    // Plain text, like the import instructions or an error.
+  const text = reply.result.content[0]!.text
+  return {
+    value: jsonOrText(text),
+    isError: reply.result.isError ?? false,
+    text,
   }
-  return { value, isError: reply.result.isError ?? false, text }
 }
 
-/** Adds an account called Checking, for transactions to belong to. */
 const addChecking = () =>
   call("create_account", {
     name: "Checking",
@@ -168,18 +172,20 @@ describe("MCP", () => {
     })
   })
 
+  it.each([
+    "VACUUM INTO 'copy.db'",
+    "ATTACH DATABASE 'other.db' AS other",
+    "PRAGMA user_version = 1",
+    "SELECT load_extension('x')",
+  ])("refuses %s", async (sql) => {
+    expect(await call("query_database", { sql })).toMatchObject({
+      isError: true,
+      text: "Only reads are allowed. Use the other tools to change data.",
+    })
+  })
+
   it("stops at reading the database", async () => {
-    for (const sql of [
-      "VACUUM INTO 'copy.db'",
-      "ATTACH DATABASE 'other.db' AS other",
-      "PRAGMA user_version = 1",
-      "SELECT load_extension('x')",
-    ]) {
-      expect(await call("query_database", { sql })).toMatchObject({
-        isError: true,
-        text: "Only reads are allowed. Use the other tools to change data.",
-      })
-    }
+    await call("query_database", { sql: "VACUUM INTO 'copy.db'" })
     expect(existsSync(join(dir, "copy.db"))).toBe(false)
     expect(
       (await call("query_database", { sql: "PRAGMA table_info(members)" }))

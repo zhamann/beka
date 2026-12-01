@@ -1,26 +1,26 @@
 import { parseIsoDate, toIsoDate } from "@/lib/dates"
 
-/** Day 31 means the last day of the month in schedules. */
 export const LAST_DAY = 31
 
-/** How often money arrives, and on which days. */
+export type AnyPaydayInSeries = string
+
+export type FirstMonthOfQuarter = number
+
 export type Schedule =
-  | { kind: "weekly" | "biweekly"; /** Any one payday. */ anchor: string }
+  | { kind: "weekly" | "biweekly"; anchor: AnyPaydayInSeries }
   | { kind: "semimonthly"; days: [number, number] }
   | { kind: "monthly"; day: number }
   | {
       kind: "quarterly"
-      /** The first month, 1–3; payouts follow every 3 months. */ month: number
+      month: FirstMonthOfQuarter
       day: number
     }
   | { kind: "yearly"; month: number; day: number }
 
 export type ScheduleKind = Schedule["kind"]
 
-/** What happens when a payday lands on a weekend or bank holiday. */
 export type BusinessDayRule = "previous" | "next" | "none"
 
-/** Regular pay periods per year, for annualizing wages. */
 export const PERIODS_PER_YEAR: Record<ScheduleKind, number> = {
   weekly: 52,
   biweekly: 26,
@@ -30,10 +30,15 @@ export const PERIODS_PER_YEAR: Record<ScheduleKind, number> = {
   yearly: 1,
 }
 
+const daysAfter = (from: Date, count: number) => {
+  const date = new Date(from)
+  date.setDate(date.getDate() + count)
+  return date
+}
+
 const daysInMonth = (year: number, month: number) =>
   new Date(year, month, 0).getDate()
 
-/** The `day` of a month, clamped to its last day. */
 function dayOf(year: number, month: number, day: number): Date {
   return new Date(year, month - 1, Math.min(day, daysInMonth(year, month)))
 }
@@ -58,31 +63,29 @@ function lastWeekday(year: number, month: number, weekday: number): Date {
   )
 }
 
-/**
- * Days the Federal Reserve (and so most banks) is closed. Holidays on a
- * Sunday are observed Monday; ones on a Saturday aren't moved.
- */
+const MONDAY = 1
+const THURSDAY = 4
+
 export function bankHolidays(year: number): Set<string> {
-  const fixed = [
-    [1, 1],
-    [6, 19],
-    [7, 4],
-    [11, 11],
-    [12, 25],
-  ].map(([month, day]) => {
+  const observed = (month: number, day: number) => {
     const date = new Date(year, month - 1, day)
     if (date.getDay() === 0) date.setDate(date.getDate() + 1)
     return date
-  })
-  const floating = [
-    nthWeekday(year, 1, 1, 3), // Martin Luther King Jr. Day
-    nthWeekday(year, 2, 1, 3), // Washington's Birthday
-    lastWeekday(year, 5, 1), // Memorial Day
-    nthWeekday(year, 9, 1, 1), // Labor Day
-    nthWeekday(year, 10, 1, 2), // Columbus Day
-    nthWeekday(year, 11, 4, 4), // Thanksgiving
-  ]
-  return new Set([...fixed, ...floating].map(toIsoDate))
+  }
+  const holidays = {
+    newYearsDay: observed(1, 1),
+    martinLutherKingJrDay: nthWeekday(year, 1, MONDAY, 3),
+    washingtonsBirthday: nthWeekday(year, 2, MONDAY, 3),
+    memorialDay: lastWeekday(year, 5, MONDAY),
+    juneteenth: observed(6, 19),
+    independenceDay: observed(7, 4),
+    laborDay: nthWeekday(year, 9, MONDAY, 1),
+    columbusDay: nthWeekday(year, 10, MONDAY, 2),
+    veteransDay: observed(11, 11),
+    thanksgiving: nthWeekday(year, 11, THURSDAY, 4),
+    christmasDay: observed(12, 25),
+  }
+  return new Set(Object.values(holidays).map(toIsoDate))
 }
 
 const holidayCache = new Map<number, Set<string>>()
@@ -91,11 +94,11 @@ export function isBusinessDay(date: Date): boolean {
   const weekday = date.getDay()
   if (weekday === 0 || weekday === 6) return false
   const year = date.getFullYear()
-  if (!holidayCache.has(year)) holidayCache.set(year, bankHolidays(year))
-  return !holidayCache.get(year)!.has(toIsoDate(date))
+  const holidays = holidayCache.get(year) ?? bankHolidays(year)
+  holidayCache.set(year, holidays)
+  return !holidays.has(toIsoDate(date))
 }
 
-/** Moves a payday off weekends and bank holidays. */
 export function adjustForBusinessDay(date: Date, rule: BusinessDayRule): Date {
   if (rule === "none") return date
   const step = rule === "previous" ? -1 : 1
@@ -104,7 +107,6 @@ export function adjustForBusinessDay(date: Date, rule: BusinessDayRule): Date {
   return adjusted
 }
 
-/** Scheduled days (before business-day adjustment) from `start` to `end`, inclusive. */
 function scheduledDays(schedule: Schedule, start: Date, end: Date): Date[] {
   const days: Date[] = []
   if (schedule.kind === "weekly" || schedule.kind === "biweekly") {
@@ -113,10 +115,12 @@ function scheduledDays(schedule: Schedule, start: Date, end: Date): Date[] {
     const offset = Math.ceil(
       (start.getTime() - anchor.getTime()) / 86_400_000 / step
     )
-    const date = new Date(anchor)
-    date.setDate(date.getDate() + offset * step)
-    for (; date <= end; date.setDate(date.getDate() + step))
-      days.push(new Date(date))
+    for (
+      let date = daysAfter(anchor, offset * step);
+      date <= end;
+      date = daysAfter(date, step)
+    )
+      days.push(date)
     return days
   }
   for (
@@ -126,7 +130,7 @@ function scheduledDays(schedule: Schedule, start: Date, end: Date): Date[] {
     month === 12 ? ((month = 1), year++) : month++
   ) {
     if (schedule.kind === "semimonthly") {
-      for (const day of [...schedule.days].sort((a, b) => a - b))
+      for (const day of [...schedule.days].toSorted((a, b) => a - b))
         days.push(dayOf(year, month, day))
     } else if (schedule.kind === "monthly") {
       days.push(dayOf(year, month, schedule.day))
@@ -140,10 +144,6 @@ function scheduledDays(schedule: Schedule, start: Date, end: Date): Date[] {
   return days.filter((day) => day >= start && day <= end)
 }
 
-/**
- * Deposit dates in `year`, after moving weekend and holiday paydays. A payday
- * moved across New Year's belongs to the year it lands in.
- */
 export function payDates(
   schedule: Schedule,
   rule: BusinessDayRule,
@@ -155,10 +155,9 @@ export function payDates(
     .map((day) => adjustForBusinessDay(day, rule))
     .filter((day) => day.getFullYear() === year)
     .map(toIsoDate)
-  return [...new Set(dates)].sort()
+  return [...new Set(dates)].toSorted()
 }
 
-/** The first deposit on or after `from`, looking a year ahead. */
 export function nextPayDate(
   schedule: Schedule,
   rule: BusinessDayRule,
@@ -179,7 +178,6 @@ const ordinal = (day: number) =>
 const monthName = (month: number) =>
   new Date(2000, month - 1, 1).toLocaleString("en-US", { month: "long" })
 
-/** "Every two weeks", "The 15th and last day", "Quarterly on the last day of Jan, Apr, Jul, Oct". */
 export function describeSchedule(schedule: Schedule): string {
   switch (schedule.kind) {
     case "weekly":

@@ -67,13 +67,13 @@ function RewardCategoryDialog({
   )
 }
 
-/** Settings list of reward categories used by card bonuses. */
+const NOT_EARNED: Record<number, string[]> = {}
+
 export function RewardCategories({
   categories,
-  earnedBy = {},
+  earnedBy = NOT_EARNED,
 }: {
   categories: RewardCategory[]
-  /** The cards that earn a bonus in each category, by its id. */
   earnedBy?: Record<number, string[]>
 }) {
   return (

@@ -12,36 +12,27 @@ export interface ComingUp {
   date: string
   kind: "deposit" | "charge"
   name: string
-  /** Cents: positive for deposits, negative for charges. */
   amount: number
 }
 
 export interface IncomeSource {
-  /** The employer, or the other income's name. */
   name: string
   memberName: string
-  /** Cents a month: the source's deposits for the year ÷ 12. */
   monthly: number
 }
 
 export interface Dashboard {
-  /** Cents a month: household deposits for the year ÷ 12. */
   income: number
-  /** Where income comes from, biggest first. Rounding can leave their sum a few cents off `income`. */
   incomeSources: IncomeSource[]
-  /** Cents a month of active recurring payments. */
   recurring: number
-  /** Cents a month of non-recurring spending, averaged. */
   spend: number
   spendMonths: number
-  /** What's left: income − recurring − spend. */
   net: number
   netWorth: NetWorth
   comingUp: ComingUp[]
   reminders: Reminder[]
 }
 
-/** The numbers on the Dashboard, also what the agent's overview reports. */
 export function dashboard(
   db: DatabaseSync,
   on = today(),
@@ -73,14 +64,12 @@ export function dashboard(
     sources.get(key)!.year += deposit.amount
   }
   const incomeSources = [...sources.values()]
-    .map(({ year: total, ...source }) => ({
-      ...source,
-      monthly: Math.round(total / 12),
-    }))
+    .map(({ year: total, ...source }) =>
+      Object.assign(source, { monthly: Math.round(total / 12) })
+    )
     .filter((source) => source.monthly > 0)
-    .sort((a, b) => b.monthly - a.monthly || a.name.localeCompare(b.name))
+    .toSorted((a, b) => b.monthly - a.monthly || a.name.localeCompare(b.name))
 
-  // Deposits can roll into next year near December.
   const deposits = [
     ...incomeNow.deposits,
     ...(Number(on.slice(5, 7)) === 12 ? incomeYear(db, year + 1).deposits : []),
@@ -105,7 +94,7 @@ export function dashboard(
         name: p.name,
         amount: -p.amount,
       })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount)
+  ].toSorted((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount)
 
   return {
     income,
