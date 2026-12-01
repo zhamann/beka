@@ -23,7 +23,10 @@ perf = "error"
 "@typescript-eslint/consistent-return" = "off"
 "bun/no-restricted-text" = ["error", { patterns = [{ pattern = '^(?!(?://|/\*)[\s*!]*(?:WARNING:|eslint-|oxlint-|@ts-|prettier-ignore|[@#]__PURE__|/\s*<reference))[\s\S]', in = ["comments"], message = "Remove this comment; express meaning in code and rationale in the PR. Keep tool directives and single-line WARNING: comments for dangerous recurring footguns." }] }]
 "max-lines" = ["warn", { max = 500, skipBlankLines = false, skipComments = false }]
-"no-restricted-syntax" = ["error", { selector = 'CallExpression[callee.property.name="catch"] > :function[body.type="BlockStatement"][body.body.length=0]', message = "Don't swallow a rejection; handle it or let it fail." }]
+"no-restricted-syntax" = ["error",
+  { selector = 'CallExpression[callee.property.name="catch"] > :function[body.type="BlockStatement"][body.body.length=0]', message = "Don't swallow a rejection; handle it or let it fail." },
+  { selector = 'CallExpression[callee.name="buttonVariants"]:not(CallExpression[callee.name="cn"] > CallExpression)', message = "Wrap buttonVariants(...) directly in cn(...): alone it doesn't merge conflicting classes, so variants like outline lose their border." },
+]
 "no-case-declarations" = "error"
 "no-constant-binary-expression" = ["error", { allowLiteralToggle = false }]
 "no-empty" = ["error", { allowEmptyCatch = false }]

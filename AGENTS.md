@@ -7,14 +7,14 @@ The app is built for any household that self-hosts it, so every optional detail 
 ## Stack
 
 - Astro 7 with server rendering (`@astrojs/node`, standalone) and React 19 islands for interactive UI.
-- shadcn/ui, `base-luma` style (Base UI primitives), Tabler icons, Tailwind CSS 4.
-- Node 26 (see `.node-version`) runs the app; Bun (see `packageManager` in `package.json`) installs packages and runs scripts.
+- shadcn/ui on Base UI, Tabler icons, Tailwind CSS 4.
+- Bun installs packages and runs scripts; Node runs the server.
 
 ## Commands
 
-- `bun dev`: start the dev server.
-- `bun run build` / `bun run preview`: build and run the production server.
-- `bun run verify`: every check CI runs (types, lint, format, tests). `bun install` turns on Git hooks that format and lint staged files on commit and run `verify` on push. `bun run lint` is the only use of Bun's canary, pinned in `tools/lint`, because `bun lint` isn't in a stable release yet. It's the only linter: don't add oxlint, ESLint or a lint plugin package.
+- Scripts are the standard set: `dev`, `build`, `preview`, `verify`, `lint`, `format`, `typecheck`, `test`. Always use `bun run <script>`: bare `bun test` and `bun build` are Bun's own tools.
+- After a change, run `bun run verify` whole and read all of its output: not its parts, and not piped through `grep` or `tail`. It runs every check CI runs. `bun fmt` fixes formatting. Commits lint staged files; pushes run `verify` again.
+- `bun run lint` (Bun's canary in `tools/lint`, rules in `bunfig.toml`) is the only linter. Don't add another.
 
 ## Code
 
@@ -34,7 +34,6 @@ The app is built for any household that self-hosts it, so every optional detail 
 - Build UI from shadcn components. Add them with `bunx shadcn@latest add <name>`.
 - Never edit files in `src/components/ui/` or `src/hooks/use-mobile.ts`; they must stay updatable through the CLI, so lint and formatting skip them.
 - App components compose shadcn components. Their own classes are limited to layout, spacing, and text size; no hand-built controls, menus, dialogs, or one-off colors.
-- To style a link as a button, use `cn(buttonVariants({ ... }))`. `buttonVariants` alone doesn't resolve conflicting classes, so variants like `outline` lose their border.
 - Theme changes belong in `src/styles/global.css` as tokens. Use theme tokens (`primary`, `muted-foreground`, …), never raw colors.
 - Every screen must work at phone, tablet, and desktop widths.
 - The look is Daylight: black ink on white sheets, with color kept for money. The chrome (page, sidebar, buttons, rules) is neutral; the only hues are the money streams (`income`, `recurring`, `spending`, `left-over`), each spending category's color (`category-1` to `category-8`, named in `CATEGORY_COLORS`; use `categoryFill`), and the parts of a whole in a `Strip` (`chart-1` to `chart-4` in drawing order, never 1 beside 4, which color-blind readers can't tell apart). Don't give a hue any other job. Cards and tables are flat sheets (`bg-card`, hairline border, no shadow). Headings and big figures use `font-heading` (Gabarito); everything else the default sans (Figtree).
@@ -88,5 +87,5 @@ The app is built for any household that self-hosts it, so every optional detail 
 - Branch names: `<type>/<short-description>`, e.g. `feat/spending-page`.
 - PR titles and commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `build:`, `docs:`, `test:`, `refactor:`).
 - PRs are squash-merged once CI passes.
-- Each PR carries its own tests and README updates.
-- Never commit real financial data. Personal seed files go in `local/`, which git ignores; `sample/` holds the made-up household for development and screenshots (POST `/dev/seed?file=sample/seed.json` to `bun dev`). Don't add Playwright as a dependency.
+- Each PR carries its own tests, and updates README when it changes what README documents.
+- Never commit real financial data. Personal seed files go in `local/`, which git ignores; `sample/` holds the made-up household for development and screenshots (POST `/dev/seed?file=sample/seed.json` to `bun run dev`).
