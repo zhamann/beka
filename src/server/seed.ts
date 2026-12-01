@@ -16,11 +16,8 @@ import { listCategories } from "./categories"
 import { closeDatabase, databasePath, getDatabase } from "./database"
 import { listMembers } from "./household"
 import { importTransactions, previewImport } from "./imports"
-import {
-  confirmRecurring,
-  listRecurring,
-  setTransactionRecurring,
-} from "./recurring"
+import { listRecurring } from "./recurring"
+import { confirmRecurring, setTransactionRecurring } from "./recurring-changes"
 
 const seedBalance = z.object({ amount: z.number(), asOf: z.string() }).nullish()
 const reference = z.string().nullish()

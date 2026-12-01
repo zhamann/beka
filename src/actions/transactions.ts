@@ -4,7 +4,7 @@ import { CATEGORY_COLORS, CATEGORY_TYPES } from "@/lib/categories"
 import { toCents } from "@/lib/money"
 import { FREQUENCIES } from "@/lib/recurring"
 import { transaction } from "@/server/database"
-import { setTransactionRecurring } from "@/server/recurring"
+import { setTransactionRecurring } from "@/server/recurring-changes"
 import {
   createCategory,
   deleteCategory,

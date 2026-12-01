@@ -7,18 +7,20 @@ import { listCategories } from "./categories"
 import { openDatabase } from "./database"
 import { importTransactions, previewImport, type ImportRow } from "./imports"
 import {
-  confirmRecurring,
-  createRecurring,
-  detectFrequency,
-  dismissRecurring,
   getRecurring,
-  keepRecurring,
   listRecurring,
   recurringMonthly,
-  restoreSuggestion,
-  setTransactionRecurring,
   stepDate,
 } from "./recurring"
+import {
+  confirmRecurring,
+  createRecurring,
+  dismissRecurring,
+  keepRecurring,
+  restoreSuggestion,
+  setTransactionRecurring,
+} from "./recurring-changes"
+import { detectFrequency } from "./recurring-detection"
 import { listTransactions } from "./transactions"
 
 let db: DatabaseSync

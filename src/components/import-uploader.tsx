@@ -1,10 +1,5 @@
-import {
-  IconAlertTriangle,
-  IconFileUpload,
-  IconPlus,
-} from "@tabler/icons-react"
+import { IconAlertTriangle, IconFileUpload } from "@tabler/icons-react"
 import { actions } from "astro:actions"
-import { z } from "astro/zod"
 import {
   useEffect,
   useEffectEvent,
@@ -15,74 +10,89 @@ import {
 } from "react"
 import { toast } from "sonner"
 
+import {
+  count,
+  DRAFT_KEY,
+  importedMessage,
+  importedRows,
+  importLabel,
+  PAGE,
+  readDraft,
+  resolveRows,
+  review,
+  toggled,
+  type Draft,
+  type Review,
+} from "@/components/import-review"
+import { ImportTable } from "@/components/import-table"
+import {
+  UnknownAccounts,
+  UnknownCategories,
+} from "@/components/import-unknowns"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { FieldError } from "@/components/ui/field"
-import {
-  NativeSelect,
-  NativeSelectOptGroup,
-  NativeSelectOption,
-} from "@/components/ui/native-select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { ACCOUNT_KIND_LABELS, type AccountKind } from "@/lib/accounts"
+import type { AccountKind } from "@/lib/accounts"
 import { formatShortDate } from "@/lib/dates"
 import { formatMoney } from "@/lib/money"
-import { withReferences } from "@/lib/import-rows"
 import { inSessionStorage } from "@/lib/storage"
 import { reloadWith } from "@/lib/reload"
 import type { Account } from "@/server/accounts"
 import type { Category } from "@/server/categories"
-import type { Preview, PreviewRow } from "@/server/imports"
-import { oneOf } from "@/lib/form"
+import type { Preview } from "@/server/imports"
 
-const PAGE = 100
-
-const DRAFT_KEY = "beka:import-draft"
-
-function readDraft(): Draft | undefined {
-  try {
-    if (typeof sessionStorage === "undefined") return undefined
-    const saved = sessionStorage.getItem(DRAFT_KEY)
-    return saved ? draftSchema.safeParse(JSON.parse(saved)).data : undefined
-  } catch {
-    return undefined
-  }
+function ImportSummary({
+  total,
+  review: { ready, possible, duplicates, problems, ...totals },
+}: {
+  total: number
+  review: Review
+}) {
+  const { firstDate, lastDate, moneyIn, moneyOut } = totals
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="secondary">{count(total, "row")}</Badge>
+        <Badge>{count(ready.length, "new transaction")}</Badge>
+        {possible.length > 0 && (
+          <Badge variant="outline">
+            {count(possible.length, "possible duplicate")}
+          </Badge>
+        )}
+        {duplicates.length > 0 && (
+          <Badge variant="outline">
+            {count(duplicates.length, "duplicate")} to skip
+          </Badge>
+        )}
+        {problems.length > 0 && (
+          <Badge variant="destructive">
+            {count(problems.length, "row")} to fix
+          </Badge>
+        )}
+      </div>
+      {ready.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          New transactions{" "}
+          {firstDate === lastDate
+            ? `on ${formatShortDate(firstDate)}`
+            : `from ${formatShortDate(firstDate)} to ${formatShortDate(lastDate)}`}
+          :{" "}
+          {[
+            moneyIn > 0 && `${formatMoney(moneyIn)} in`,
+            moneyOut < 0 && `${formatMoney(-moneyOut)} out`,
+            moneyIn > 0 &&
+              moneyOut < 0 &&
+              `${formatMoney(moneyIn + moneyOut)} net`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          .
+        </p>
+      )}
+    </>
+  )
 }
-
-const draftSchema = z.object({
-  name: z.string(),
-  text: z.string(),
-  overrides: z.record(z.string(), z.number()),
-  accountFor: z.record(z.string(), z.number()),
-  unflagged: z.array(z.number()),
-  leftOut: z.array(z.number()).optional(),
-  keepPossible: z.array(z.number()).optional(),
-})
-
-type Draft = z.infer<typeof draftSchema>
-
-const NEW_KINDS: AccountKind[] = [
-  "checking",
-  "savings",
-  "brokerage",
-  "retirement",
-  "hsa",
-]
-
-const count = (n: number, noun: string) =>
-  `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`
-
-const categoryHelps = (row: PreviewRow) =>
-  row.errors.every((message) => message.includes("category"))
 
 export function ImportUploader({
   categories: initialCategories,
@@ -224,103 +234,27 @@ export function ImportUploader({
   }
 
   const rows = useMemo(
-    () =>
-      preview?.rows.map((original) => {
-        let row = original
-        const mapped =
-          row.accountId === null ? accountFor[row.account] : undefined
-        if (mapped !== undefined) {
-          row = {
-            ...row,
-            accountId: mapped,
-            account: accounts.find((a) => a.id === mapped)!.name,
-            errors: row.errors.filter((e) => !e.includes("account")),
-          }
-        }
-        const override = overrides[row.line]
-        if (override === undefined) return row
-        const category = categories.find((c) => c.id === override)!
-        return {
-          ...row,
-          categoryId: override,
-          category: category.name,
-          errors: row.errors.filter((e) => !e.includes("category")),
-          usualCategory:
-            row.usualCategory === category.name ? null : row.usualCategory,
-        }
-      }) ?? [],
+    () => resolveRows(preview, { overrides, accountFor, categories, accounts }),
     [preview, overrides, categories, accountFor, accounts]
   )
-  const problems = rows.filter(
-    (row) => row.errors.length > 0 && !leftOut.has(row.line)
-  )
-  const unresolvedCategories =
-    preview?.unknownCategories.filter((name) =>
-      rows.some((row) => row.categoryId === null && row.category === name)
-    ) ?? []
-  const duplicates = rows.filter(
-    (row) => row.duplicate && row.errors.length === 0
-  )
-  const skipped = (row: PreviewRow) =>
-    row.duplicate || (row.possibleDuplicate && !keepPossible.has(row.line))
-  const possible = rows.filter((row) => row.possibleDuplicate)
-  const ready = rows.filter((row) => !skipped(row) && row.errors.length === 0)
-  const readyDates = ready.map((row) => row.date).toSorted()
-  const firstDate = readyDates[0] ?? ""
-  const lastDate = readyDates.at(-1) ?? ""
-  const moneyIn = ready.reduce((t, r) => t + Math.max(r.amount, 0), 0)
-  const moneyOut = ready.reduce((t, r) => t + Math.min(r.amount, 0), 0)
-  const flagged = rows.filter(
-    (row) => row.errors.length > 0 || row.usualCategory || row.possibleDuplicate
-  )
+  const summary = review(rows, preview?.unknownCategories ?? [], {
+    leftOut,
+    keepPossible,
+  })
+  const { problems, ready, flagged } = summary
   const listed = showAll ? rows : flagged
-
-  const categorySelect = (row: PreviewRow) => (
-    <NativeSelect
-      aria-label={`Category for line ${row.line}`}
-      className="w-full"
-      value={row.categoryId ?? ""}
-      onChange={(event) =>
-        setOverrides((current) => ({
-          ...current,
-          [row.line]: Number(event.target.value),
-        }))
-      }
-    >
-      {row.categoryId === null && (
-        <NativeSelectOption value="">Choose…</NativeSelectOption>
-      )}
-      {categories.map((category) => (
-        <NativeSelectOption key={category.id} value={category.id}>
-          {category.name}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
-  )
 
   function importRows() {
     if (!file) return
     startTransition(async () => {
       const { data, error: failure } = await actions.importTransactions({
         fileName: file.name,
-        rows: rows
-          .filter((row) => row.errors.length === 0 && !skipped(row))
-          .flatMap(withReferences)
-          .map((row) => ({
-            date: row.date,
-            merchant: row.merchant,
-            description: row.description,
-            amount: row.amount,
-            categoryId: row.categoryId,
-            accountId: row.accountId,
-            notes: row.notes,
-            notRecurring: unflagged.has(row.line),
-          })),
+        rows: importedRows(rows, { keepPossible, unflagged }),
       })
       if (failure) return setError(failure.message)
       inSessionStorage((storage) => storage.removeItem(DRAFT_KEY))
       reloadWith(
-        `Imported ${count(data.added, "transaction")}${data.skipped ? `; skipped ${count(data.skipped, "duplicate")}` : ""}`,
+        importedMessage(data.added, data.skipped),
         undefined,
         data.importId === null
           ? undefined
@@ -373,131 +307,25 @@ export function ImportUploader({
       )}
       {preview && !preview.fileError && (
         <>
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="secondary">{count(rows.length, "row")}</Badge>
-            <Badge>{count(ready.length, "new transaction")}</Badge>
-            {possible.length > 0 && (
-              <Badge variant="outline">
-                {count(possible.length, "possible duplicate")}
-              </Badge>
-            )}
-            {duplicates.length > 0 && (
-              <Badge variant="outline">
-                {count(duplicates.length, "duplicate")} to skip
-              </Badge>
-            )}
-            {problems.length > 0 && (
-              <Badge variant="destructive">
-                {count(problems.length, "row")} to fix
-              </Badge>
-            )}
-          </div>
-          {ready.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              New transactions{" "}
-              {firstDate === lastDate
-                ? `on ${formatShortDate(firstDate)}`
-                : `from ${formatShortDate(firstDate)} to ${formatShortDate(lastDate)}`}
-              :{" "}
-              {[
-                moneyIn > 0 && `${formatMoney(moneyIn)} in`,
-                moneyOut < 0 && `${formatMoney(-moneyOut)} out`,
-                moneyIn > 0 &&
-                  moneyOut < 0 &&
-                  `${formatMoney(moneyIn + moneyOut)} net`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              .
-            </p>
-          )}
-          {unresolvedCategories.length > 0 && (
-            <Alert>
-              <AlertTitle>Unknown categories</AlertTitle>
-              <AlertDescription className="flex flex-col gap-2">
-                <span>
-                  Create them as Spending categories, or pick an existing
-                  category for each row below.
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {unresolvedCategories.map((name) => (
-                    <Button
-                      key={name}
-                      size="sm"
-                      variant="outline"
-                      disabled={pending}
-                      onClick={() => createCategory(name)}
-                    >
-                      <IconPlus />
-                      {name}
-                    </Button>
-                  ))}
-                </div>
-              </AlertDescription>
-            </Alert>
+          <ImportSummary total={rows.length} review={summary} />
+          {summary.unresolvedCategories.length > 0 && (
+            <UnknownCategories
+              names={summary.unresolvedCategories}
+              pending={pending}
+              onCreate={createCategory}
+            />
           )}
           {preview.unknownAccounts.length > 0 && (
-            <Alert>
-              <AlertTitle id="unknown-accounts">Unknown accounts</AlertTitle>
-              <AlertDescription className="flex flex-col gap-3">
-                <span>
-                  Pick the account each name means, or add it as a new one here.
-                  A new card or loan goes on the <a href="/cards">Cards</a> or{" "}
-                  <a href="/loans">Loans</a> page. This upload and your fixes
-                  are kept, so come back here and pick the new account.
-                </span>
-                {preview.unknownAccounts.map((name) => (
-                  <div
-                    key={name}
-                    className="grid gap-2 @xl:grid-cols-[minmax(0,12rem)_1fr] @xl:items-center"
-                  >
-                    <span className="font-medium text-foreground">
-                      “{name}”
-                    </span>
-                    <NativeSelect
-                      aria-label={`Account for “${name}”`}
-                      className="w-full"
-                      value={accountFor[name] ?? ""}
-                      disabled={pending}
-                      onChange={(event) => {
-                        const choice = event.target.value
-                        if (choice.startsWith("new:"))
-                          createAccount(
-                            name,
-                            oneOf(NEW_KINDS, choice.slice(4), "checking")
-                          )
-                        else
-                          setAccountFor((current) => ({
-                            ...current,
-                            [name]: Number(choice),
-                          }))
-                      }}
-                    >
-                      <NativeSelectOption value="">
-                        Choose an account
-                      </NativeSelectOption>
-                      <NativeSelectOptGroup label="Your accounts">
-                        {accounts.map((account) => (
-                          <NativeSelectOption
-                            key={account.id}
-                            value={account.id}
-                          >
-                            {account.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelectOptGroup>
-                      <NativeSelectOptGroup label={`Add “${name}” as a new`}>
-                        {NEW_KINDS.map((kind) => (
-                          <NativeSelectOption key={kind} value={`new:${kind}`}>
-                            {ACCOUNT_KIND_LABELS[kind]} account
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelectOptGroup>
-                    </NativeSelect>
-                  </div>
-                ))}
-              </AlertDescription>
-            </Alert>
+            <UnknownAccounts
+              names={preview.unknownAccounts}
+              accounts={accounts}
+              accountFor={accountFor}
+              pending={pending}
+              onCreate={createAccount}
+              onChoose={(name, accountId) =>
+                setAccountFor((current) => ({ ...current, [name]: accountId }))
+              }
+            />
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">
@@ -519,149 +347,27 @@ export function ImportUploader({
             </Button>
           </div>
           {listed.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="hidden w-14 @xl:table-cell">
-                    Line
-                  </TableHead>
-                  <TableHead>Transaction</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="hidden w-56 @2xl:table-cell">
-                    Category
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {listed.slice(0, shown).map((row: PreviewRow) => (
-                  <TableRow key={row.line}>
-                    <TableCell className="hidden align-top text-muted-foreground @xl:table-cell">
-                      {row.line}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      <div className="flex flex-col gap-1">
-                        <span>
-                          <span className="text-muted-foreground @xl:hidden">
-                            Line {row.line}:{" "}
-                          </span>
-                          {row.merchant || "—"}
-                          <span className="text-muted-foreground">
-                            {", "}
-                            {/^\d{4}-\d{2}-\d{2}$/.test(row.date) &&
-                            !row.errors.some((e) => e.includes("isn't a date"))
-                              ? formatShortDate(row.date)
-                              : row.date}
-                            {", "}
-                            {row.account}
-                          </span>
-                        </span>
-                        {(row.description || row.notes) && (
-                          <span className="text-sm break-words text-muted-foreground">
-                            {[row.description, row.notes]
-                              .filter(Boolean)
-                              .join(", ")}
-                          </span>
-                        )}
-                        {row.errors.map((message) => (
-                          <span
-                            key={message}
-                            className="text-sm text-destructive"
-                          >
-                            {message}
-                          </span>
-                        ))}
-                        {row.errors.length > 0 && (
-                          <label className="flex items-center gap-2 text-sm">
-                            <Checkbox
-                              checked={leftOut.has(row.line)}
-                              onCheckedChange={(on) =>
-                                setLeftOut((current) => {
-                                  const next = new Set(current)
-                                  if (on) next.add(row.line)
-                                  else next.delete(row.line)
-                                  return next
-                                })
-                              }
-                            />
-                            Leave this row out, or fix line {row.line} in the
-                            file and choose it again
-                          </label>
-                        )}
-                        {row.accountId === null &&
-                          preview?.unknownAccounts.includes(row.account) && (
-                            <a
-                              href="#unknown-accounts"
-                              className="text-sm text-primary underline"
-                            >
-                              Choose its account above
-                            </a>
-                          )}
-                        {row.usualCategory && (
-                          <span className="text-sm text-muted-foreground">
-                            Usually {row.usualCategory}
-                          </span>
-                        )}
-                        {row.recurring && (
-                          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Checkbox
-                              checked={!unflagged.has(row.line)}
-                              onCheckedChange={(on) =>
-                                setUnflagged((current) => {
-                                  const next = new Set(current)
-                                  if (on) next.delete(row.line)
-                                  else next.add(row.line)
-                                  return next
-                                })
-                              }
-                            />
-                            Recurring: {row.recurring.name}
-                          </label>
-                        )}
-                        {row.duplicate && (
-                          <Badge variant="outline">Already imported</Badge>
-                        )}
-                        {row.possibleDuplicate && (
-                          <span className="flex flex-col gap-1 text-sm">
-                            <span className="text-muted-foreground">
-                              A {row.merchant} charge for this amount on this
-                              day is already imported, with a different bank
-                              description. It's skipped unless you keep it.
-                            </span>
-                            <label className="flex items-center gap-2">
-                              <Checkbox
-                                checked={keepPossible.has(row.line)}
-                                onCheckedChange={(on) =>
-                                  setKeepPossible((current) => {
-                                    const next = new Set(current)
-                                    if (on) next.add(row.line)
-                                    else next.delete(row.line)
-                                    return next
-                                  })
-                                }
-                              />
-                              Import it anyway
-                            </label>
-                          </span>
-                        )}
-                        <div className="pt-1 @2xl:hidden">
-                          {categoryHelps(row) && categorySelect(row)}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right align-top tabular-nums">
-                      {row.errors.some((e) => e.includes("isn't an amount")) ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
-                        formatMoney(row.amount)
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden align-top @2xl:table-cell">
-                      {categoryHelps(row) && categorySelect(row)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ImportTable
+              rows={listed.slice(0, shown)}
+              choices={{
+                categories,
+                unknownAccounts: preview.unknownAccounts,
+                leftOut,
+                unflagged,
+                keepPossible,
+                onCategory: (line, categoryId) =>
+                  setOverrides((current) => ({
+                    ...current,
+                    [line]: categoryId,
+                  })),
+                onLeaveOut: (line, on) =>
+                  setLeftOut((current) => toggled(current, line, on)),
+                onRecurring: (line, on) =>
+                  setUnflagged((current) => toggled(current, line, !on)),
+                onKeepPossible: (line, on) =>
+                  setKeepPossible((current) => toggled(current, line, on)),
+              }}
+            />
           )}
           {listed.length > shown && (
             <div className="flex flex-wrap items-center gap-3">
@@ -687,11 +393,7 @@ export function ImportUploader({
             disabled={pending || problems.length > 0 || ready.length === 0}
             onClick={importRows}
           >
-            {problems.length > 0
-              ? `Fix ${count(problems.length, "row")} to import`
-              : ready.length === 0
-                ? "Nothing new to import"
-                : `Import ${count(ready.length, "transaction")}`}
+            {importLabel(summary)}
           </Button>
         </>
       )}

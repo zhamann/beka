@@ -13,7 +13,7 @@ import {
   restoreSuggestion,
   setTransactionRecurring,
   updateRecurring,
-} from "@/server/recurring"
+} from "@/server/recurring-changes"
 
 import { op } from "./operation"
 import { run } from "./run"

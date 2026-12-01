@@ -6,7 +6,8 @@ import { listActivity } from "./activity"
 import { listCategories } from "./categories"
 import { openDatabase } from "./database"
 import { BekaError } from "./errors"
-import { createRecurring, listRecurring } from "./recurring"
+import { listRecurring } from "./recurring"
+import { createRecurring } from "./recurring-changes"
 import { createTransaction, listTransactions } from "./transactions"
 
 let db: DatabaseSync
