@@ -1,7 +1,6 @@
 ---
 import { IconChevronRight } from "@tabler/icons-react"
 import { cn } from "cn"
-
 import PageHeader from "@/components/page-header.astro"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -22,30 +21,14 @@ import {
 import AppLayout from "@/layouts/app.astro"
 import { describeChange } from "@/lib/changes"
 import { formatDayHeading } from "@/lib/dates"
-import { ACTIVITY_PAGE_SIZE, listActivity } from "@/server/activity"
+import { ACTIVITY_PAGE_SIZE } from "@/server/activity"
 import { getDatabase } from "@/server/database"
-import { parseId } from "@/server/params"
+import { changesView } from "@/views/changes"
 
-const beforeId = parseId(Astro.url.searchParams.get("before"))
-const day = (at: string | undefined) => {
-  if (!at) return undefined
-  const date = new Date(at)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-}
-const formatTime = (at: string) =>
-  new Date(at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  })
-const by = Astro.url.searchParams.get("by")
-const actor = by === "agent" || by === "app" ? by : undefined
-const entries = listActivity(getDatabase(), { beforeId, actor })
-const filters = [
-  { label: "Everything", value: undefined },
-  { label: "By your agent", value: "agent" },
-  { label: "In the app", value: "app" },
-] as const
-const last = entries.at(-1)
+const { day, formatTime, actor, entries, filters, last } = changesView(
+  getDatabase(),
+  Astro.url
+)
 ---
 
 <AppLayout

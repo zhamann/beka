@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { listAccounts } from "./accounts"
-import { closeDatabase, getDatabase, useDataDir } from "./database"
+import { closeDatabase, getDatabase, chooseDataDir } from "./database"
 import { listMembers } from "./household"
 import { listJobs } from "./income"
 import { listTransactions } from "./transactions"
@@ -13,7 +13,7 @@ import { loadSeed, readSeed } from "./seed"
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-seed-"))
-  useDataDir(dir)
+  chooseDataDir(dir)
 })
 afterEach(() => {
   closeDatabase()

@@ -74,7 +74,7 @@ export function dataDir(): string {
   return chosenDataDir ?? readConfig().dataDir
 }
 
-export function useDataDir(dir: string) {
+export function chooseDataDir(dir: string) {
   closeDatabase()
   chosenDataDir = dir
 }

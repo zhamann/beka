@@ -15,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import AppLayout from "@/layouts/app.astro"
-import { ACCOUNT_GROUPS, isDebt, staleAfterDays } from "@/lib/accounts"
+import { isDebt } from "@/lib/accounts"
 import {
   age,
   daysBetween,
@@ -24,46 +24,26 @@ import {
   today,
 } from "@/lib/dates"
 import { formatMoney, formatPercent } from "@/lib/money"
-import { balanceHistory, getAccount } from "@/server/accounts"
 import { getDatabase } from "@/server/database"
-import { freshnessRules } from "@/server/settings"
-import { BekaError } from "@/server/errors"
-import { listMembers } from "@/server/household"
-import { getCard, listRewardCategories } from "@/server/cards"
-import { getLoan } from "@/server/loans"
-import { parseId } from "@/server/params"
-import { listTransactions } from "@/server/transactions"
+import { accountView } from "@/views/account"
 
-const db = getDatabase()
-const id = parseId(Astro.params.id)
-let account
-try {
-  account = id === undefined ? undefined : getAccount(db, id)
-} catch (error) {
-  if (!(error instanceof BekaError)) throw error
-}
-if (!account) return Astro.rewrite("/404")
-const loan = account.kind === "loan" ? getLoan(db, account.id) : undefined
-const card =
-  account.kind === "credit_card" ? getCard(db, account.id) : undefined
-const kinds = ACCOUNT_GROUPS.find((g) => g.kinds.includes(account.kind))
-  ?.kinds ?? [account.kind]
-const parent = loan
-  ? { label: "Loans", href: "/loans" }
-  : card
-    ? { label: "Cards", href: "/cards" }
-    : { label: "Accounts", href: "/accounts" }
-const history = balanceHistory(db, account.id)
-const [latest, previous] = history
-const recent = listTransactions(db, { accountId: account.id })
-const rules = freshnessRules(db)
-const stale =
-  rules.balances &&
-  latest !== undefined &&
-  daysBetween(latest.asOf, today()) >
-    staleAfterDays(account.kind, rules.balanceDays)
-const signed = (cents: number) =>
-  cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents)
+const view = accountView(getDatabase(), Astro.params.id)
+if (!view) return Astro.rewrite("/404")
+const {
+  account,
+  loan,
+  card,
+  kinds,
+  parent,
+  history,
+  latest,
+  previous,
+  recent,
+  stale,
+  signed,
+  members,
+  rewardCategories,
+} = view
 ---
 
 <AppLayout title={account.name} breadcrumb={[parent, { label: account.name }]}>
@@ -73,9 +53,9 @@ const signed = (cents: number) =>
       account={account}
       loan={loan}
       card={card}
-      rewardCategories={card ? listRewardCategories(db) : undefined}
+      rewardCategories={rewardCategories}
       kinds={kinds}
-      members={listMembers(db)}
+      members={members}
     />
   </PageHeader>
   {account.archivedAt && (

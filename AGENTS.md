@@ -19,15 +19,15 @@ The app is built for any household that self-hosts it, so every optional detail 
 ## Code
 
 - Follow what the lint rules say. Don't silence a rule. If one is wrong for this app, say so in the pull request.
-- No comments, apart from a single-line `// WARNING:` for a hazard someone will step on again. Make the code explain itself with names, types and small functions. Reasons go in the pull request. `bun lint` can't read `.astro` files, so keep their frontmatter to imports and props and put the logic in `.ts` modules.
+- No comments, apart from a single-line `// WARNING:` for a hazard someone will step on again. Make the code explain itself with names, types and small functions. Reasons go in the pull request. `bun lint` can't read `.astro` files, so keep their frontmatter to imports, props and one call: a page calls its view in `src/views/` (`dashboardView(db, Astro.url)`), which returns what the template shows, and a component's logic sits beside it (`flow-layout.ts`). Views take `on` (today) so tests don't depend on the clock.
 - Parse anything from outside or from storage (request bodies, MCP input, database rows, stored JSON, `sessionStorage`) with zod or a type guard instead of casting. Row schemas sit beside the queries in `src/server/`.
 - Read settings only through `readConfig()` in `src/server/config.ts`.
 
 ## Tests
 
 - Use the real implementation: a real SQLite database, the app's own operations. Use spies only to observe.
-- Never read or write `process.env` in a test. Pass settings in instead: `handleRequest(config)` for the middleware, `useDataDir(dir)` for code that opens the shared database.
-- Put tests beside their subject as `name.test.ts`, and use `it.each` for tables of cases.
+- Never read or write `process.env` in a test. Pass settings in instead: `handleRequest(config)` for the middleware, `chooseDataDir(dir)` for code that opens the shared database.
+- Put tests beside their subject as `name.test.ts`, and use `it.each` for tables of cases. View tests load the made-up household with `sampleHousehold()` from `src/views/household.test-utils.ts`.
 
 ## UI conventions
 
@@ -55,7 +55,7 @@ The app is built for any household that self-hosts it, so every optional detail 
 - Money is stored as integer cents. Dates are `YYYY-MM-DD` text.
 - Schema changes are new numbered files in `src/server/migrations/`, applied in order at startup. Never edit a shipped migration.
 - Mutations are operations in `src/actions/` (`op({ description, input, handler })`), validated with `astro/zod` and wrapped in `run`, which maps `BekaError`s to action errors. `src/actions/index.ts` turns each into an Astro Action for the app and lists them in `operations`, which the agent's MCP tools reuse, so every new operation needs a description written for an AI agent. After a successful mutation the client reloads, so pages always render from the database.
-- Tests use Vitest against an in-memory database (`openDatabase(":memory:")`), or a temporary folder through `useDataDir` when the code under test opens the shared database.
+- Tests use Vitest against an in-memory database (`openDatabase(":memory:")`), or a temporary folder through `chooseDataDir` when the code under test opens the shared database.
 
 ## Paycheck calculator
 

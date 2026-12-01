@@ -16,14 +16,14 @@ import {
   closeDatabase,
   getDatabase,
   SCHEMA_VERSION,
-  useDataDir,
+  chooseDataDir,
 } from "./database"
 import { createMember, listMembers } from "./household"
 
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beka-backups-"))
-  useDataDir(dir)
+  chooseDataDir(dir)
 })
 afterEach(() => {
   closeDatabase()
