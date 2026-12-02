@@ -1,0 +1,187 @@
+use rusqlite::types::Value as Sql;
+use rusqlite::{Connection, OptionalExtension, params_from_iter};
+use serde_json::Value;
+
+use super::{Column, Table, dependents, refs};
+use crate::command::{Change, Given, Input, Kind};
+use crate::constraint;
+use crate::error::{Error, Result};
+use crate::present;
+
+pub const DEFAULT_LIMIT: i64 = 100;
+
+pub fn add(table: &Table, change: &Change, input: &Input) -> Result<Value> {
+    let mut names = Vec::new();
+    let mut values = Vec::new();
+    for column in table.columns {
+        let given = match (input.get(column.flag), column.default) {
+            (Some(given), _) => given.clone(),
+            (None, Some(default)) => Given::Text(default.to_string()),
+            (None, None) => continue,
+        };
+        names.push(format!("\"{}\"", column.column));
+        values.push(sql_value(change.conn, column, &given)?);
+    }
+    let placeholders = vec!["?"; values.len()].join(", ");
+    let id: i64 = change.conn.query_row(
+        &format!(
+            "INSERT INTO {} ({}) VALUES ({placeholders}) RETURNING id",
+            table.name,
+            names.join(", ")
+        ),
+        params_from_iter(values),
+        |row| row.get(0),
+    )?;
+    finish_write(table, change, id)
+}
+
+pub fn set(table: &Table, change: &Change, input: &Input) -> Result<Value> {
+    let id = target(table, change.conn, input)?;
+    let mut assignments = Vec::new();
+    let mut values = Vec::new();
+    for column in table.columns {
+        if let Some(given) = input.get(column.flag) {
+            assignments.push(format!("\"{}\" = ?", column.column));
+            values.push(sql_value(change.conn, column, given)?);
+        }
+    }
+    if let Some(paragraph) = input.text("append-details") {
+        if input.get("details").is_some() {
+            return Err(Error::usage(
+                "Use --details to replace the details or --append-details to add to them, not both.",
+            ));
+        }
+        assignments.push(
+            "details = CASE WHEN details = '' THEN ? ELSE details || char(10) || char(10) || ? END"
+                .to_string(),
+        );
+        let paragraph = Sql::Text(paragraph.trim().to_string());
+        values.extend([paragraph.clone(), paragraph]);
+    }
+    if assignments.is_empty() {
+        return Err(Error::usage(format!(
+            "Give at least one field to change on the {}.",
+            table.singular
+        )));
+    }
+    if table.has_column("updated") {
+        assignments.push("updated = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')".to_string());
+    }
+    values.push(Sql::Integer(id));
+    change.conn.execute(
+        &format!(
+            "UPDATE {} SET {} WHERE id = ?",
+            table.name,
+            assignments.join(", ")
+        ),
+        params_from_iter(values),
+    )?;
+    finish_write(table, change, id)
+}
+
+pub fn remove(table: &Table, change: &Change, input: &Input) -> Result<Value> {
+    let id = target(table, change.conn, input)?;
+    let record = get(table, change.conn, id)?;
+    let deleted = change
+        .conn
+        .execute(&format!("DELETE FROM {} WHERE id = ?1", table.name), [id]);
+    match deleted {
+        Ok(_) => Ok(serde_json::json!({ "deleted": record })),
+        Err(error) if constraint::is_foreign_key(&error) => Err(Error::failed(
+            dependents::describe(change.conn, table.name, id)?,
+        )),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub fn show(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
+    let id = target(table, conn, input)?;
+    get(table, conn, id)
+}
+
+pub fn get(table: &Table, conn: &Connection, id: i64) -> Result<Value> {
+    conn.query_row(
+        &format!("SELECT * FROM {} WHERE id = ?1", table.name),
+        [id],
+        present::raw_row,
+    )
+    .optional()?
+    .map(present::record)
+    .ok_or_else(|| Error::failed(format!("There's no {} {id}.", table.singular)))
+}
+
+pub fn list(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
+    let mut conditions = Vec::new();
+    let mut values = Vec::new();
+    for column in table.columns {
+        let Some(given) = input.get(column.flag) else {
+            continue;
+        };
+        let name = column.column;
+        match (column.kind, given) {
+            (_, Given::Clear) => conditions.push(format!("\"{name}\" IS NULL")),
+            (Kind::Text, Given::Text(text)) => {
+                conditions.push(format!("instr(lower(\"{name}\"), lower(?)) > 0"));
+                values.push(Sql::Text(text.clone()));
+            }
+            _ => {
+                conditions.push(format!("\"{name}\" = ?"));
+                values.push(sql_value(conn, column, given)?);
+            }
+        }
+    }
+    if let Some(date) = table.date_column() {
+        for (flag, operator) in [("from", ">="), ("to", "<=")] {
+            if let Some(Given::Text(day)) = input.get(flag) {
+                conditions.push(format!("\"{}\" {operator} ?", date.column));
+                values.push(Sql::Text(day.clone()));
+            }
+        }
+    }
+    let limit = input.integer("limit").unwrap_or(DEFAULT_LIMIT);
+    if limit < 1 {
+        return Err(Error::usage("--limit must be at least 1."));
+    }
+    values.push(Sql::Integer(limit));
+    let filter = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", conditions.join(" AND "))
+    };
+    let mut statement = conn.prepare(&format!(
+        "SELECT * FROM {} {filter} ORDER BY {} LIMIT ?",
+        table.name, table.order
+    ))?;
+    let rows = statement
+        .query_map(params_from_iter(values), present::raw_row)?
+        .map(|row| row.map(present::record))
+        .collect::<rusqlite::Result<Vec<Value>>>()?;
+    Ok(Value::Array(rows))
+}
+
+fn target(table: &Table, conn: &Connection, input: &Input) -> Result<i64> {
+    let given = input
+        .text("id")
+        .ok_or_else(|| Error::usage(format!("Say which {} by its id.", table.singular)))?;
+    refs::resolve(conn, table.name, given)
+}
+
+fn finish_write(table: &Table, change: &Change, id: i64) -> Result<Value> {
+    if let Some(after_write) = table.after_write {
+        after_write(change.conn, id, change.today)?;
+    }
+    get(table, change.conn, id)
+}
+
+fn sql_value(conn: &Connection, column: &Column, given: &Given) -> Result<Sql> {
+    Ok(match (column.kind, given) {
+        (_, Given::Clear) => Sql::Null,
+        (Kind::Reference(table), Given::Text(text)) => {
+            Sql::Integer(refs::resolve(conn, table, text)?)
+        }
+        (_, Given::Text(text)) => Sql::Text(text.trim().to_string()),
+        (_, Given::Integer(number)) => Sql::Integer(*number),
+        (_, Given::Number(number)) => Sql::Real(*number),
+        (_, Given::Bool(flag)) => Sql::Integer(i64::from(*flag)),
+    })
+}

@@ -6,6 +6,9 @@ dist/
 # dependencies
 node_modules/
 
+# Rust build output
+cli/target/
+
 # logs
 npm-debug.log*
 yarn-debug.log*
