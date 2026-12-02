@@ -10,12 +10,7 @@ const ACTIONS: [(&str, &str, &str, &str); 3] = [
 ];
 
 pub fn install_triggers(conn: &Connection) -> rusqlite::Result<()> {
-    for name in names(
-        conn,
-        "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'activity\\_%' ESCAPE '\\'",
-    )? {
-        conn.execute_batch(&format!("DROP TRIGGER \"{name}\";"))?;
-    }
+    remove_triggers(conn)?;
     for table in names(
         conn,
         "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name <> 'activity'",
@@ -35,6 +30,16 @@ pub fn install_triggers(conn: &Connection) -> rusqlite::Result<()> {
                 snapshot(after, &columns),
             ))?;
         }
+    }
+    Ok(())
+}
+
+pub fn remove_triggers(conn: &Connection) -> rusqlite::Result<()> {
+    for name in names(
+        conn,
+        "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'activity\\_%' ESCAPE '\\'",
+    )? {
+        conn.execute_batch(&format!("DROP TRIGGER \"{name}\";"))?;
     }
     Ok(())
 }
