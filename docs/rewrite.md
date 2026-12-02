@@ -32,7 +32,7 @@ The rule is simple: a column exists only if Beka computes with it. Anything only
 - **accounts**: name, kind (`checking`, `savings`, `credit_card`, `loan`), owner (member, optional), `interest_rate` (loans), `minimum_payment_cents` (loans), `annual_fee_cents` and `annual_fee_month` (cards), archived, details. A card's rewards, caps, credits and perks, and a loan's type, due day, escrow and terms, all go in details.
 - **categories**: name, type (`spending`, `income`, `excluded`). `Uncategorized` is built in and counts as spending.
 - **transactions**: date, account, merchant, description, `amount_cents` (negative means money out), category, recurring (optional), import (optional).
-- **imports**: when, account, file name, row counts. Undoing an import deletes its transactions.
+- **imports**: when, account, file name, row counts. A file that spans several accounts makes one import per account, so undo works per account. Undoing an import deletes its transactions.
 - **recurring**: one merchant charging on a schedule, with the fields detection and linking need, and a status of `active`, `ended` or `dismissed`. Suggestions aren't stored. `not_recurring` records charges someone unflagged so they aren't linked again. A card's annual fee is kept in step as a recurring payment.
 - **jobs**: member, employer, deposit account, details. Benefits and employer match go in details.
 - **paystubs**: job, date, `gross_cents`, `net_cents`, and `lines` as JSON: `[{name, amount_cents, kind}]`, where kind is `tax`, `pre_tax`, `post_tax` or `employer`. Validated on write.
@@ -42,13 +42,14 @@ The rule is simple: a column exists only if Beka computes with it. Anything only
 ## Commands
 
 - **Generic records**: `add`, `set`, `rm`, `list` and `get` work on members, accounts, categories, jobs, paystubs, notes and transactions. `set` on a details field replaces it. `--append-details` adds a paragraph instead.
+- **Views** (`overview`, `spending`, `income`, `recurring`, `status`) take `--on` for today, and the monthly ones take `--from` and `--to` months.
 - **`overview`**: per month, income (paystub net plus income-category transactions), recurring, spending and what's left over. All of it comes from recorded data, with no predictions.
-- **`spending`**: month by category.
+- **`spending`**: month by category. Each cell is `{total, recurring}`, the part linked to recurring payments, and each category has its average over complete months. `--category` narrows it to one.
 - **`income`**: paystubs and income transactions by month, with paystub lines totaled by name.
-- **`recurring`**: payments with their last charge, next expected date and whether they're overdue. `recurring detect` prints candidates. `recurring add`, `recurring set-status` and `recurring link` cover the rest.
+- **`recurring`**: payments with their last charge, next expected date and whether they're overdue. `recurring detect` prints candidates. `recurring add`, `recurring set-status` and `recurring link`/`unlink` cover the rest. Unlinking sets `not_recurring`. Detection never stores anything and skips charges covered by a payment in any status, so a dismissed payment stays quiet. `recurring add --amount` sets the reference amount. The amount mode defaults to the average when matching charges swing by more than a tenth of their median. Setting a payment back to active counts as checking it, which clears overdue until the next missed charge.
 - **`recategorize`**: moves transactions to a category in bulk, by id or by merchant.
-- **`import <csv>`**: duplicates are rows already stored with the same account, date, amount and description, and repeats inside one file are kept. After importing, it links recurring payments and prints detection candidates. `--dry-run` is the preview. `import guide` prints instructions for the agent preparing a file: the categories, the accounts, and each merchant's category history. `import undo <id> --force` reverses an import.
-- **`status`**: stale-data reminders with fixed thresholds, such as old transactions, uncategorized ones and overdue recurring payments.
+- **`import <csv>`**: duplicates are rows already stored with the same account, date, amount and description, and repeats inside one file are kept. After importing, it links recurring payments and prints detection candidates. `--dry-run` is the preview. `import guide` prints instructions for the agent preparing a file: the categories, the accounts, and each merchant's category history. `import list` shows imports with their ids, and `import undo <id> --force` reverses one. Dates may be `YYYY-MM-DD` or `M/D/YYYY`. A `notes` column is allowed only if it's empty, since transactions no longer keep notes; any problem rejects the whole file with every bad line named. Dry runs list at most 50 changes.
+- **`status`**: stale-data reminders with fixed thresholds: no transactions from last month or later, any uncategorized transactions, and active recurring payments more than two intervals (plus tolerance) past their last charge.
 - **`notes search "<text>"`**: finds notes.
 - **`sql "<query>"`**: opens a read-only connection with an authorizer that allows only reads, plus a five-second limit.
 - **`render <overview|spending|income|recurring> --out <file.html>`**: writes a self-contained HTML page with inline SVG in the Daylight look: black ink on white, color kept for money streams and categories, Gabarito for headings and Figtree for text. It needs no network.

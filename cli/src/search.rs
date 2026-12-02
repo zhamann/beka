@@ -131,6 +131,10 @@ mod tests {
             ("initialize the database", "init"),
             ("add a household member", "members add"),
             ("what fields does a command take", "schema"),
+            ("how much did we spend on groceries last month", "spending"),
+            ("import a bank csv", "import"),
+            ("mark a subscription as cancelled", "recurring set-status"),
+            ("which bills are overdue", "recurring"),
         ];
         for (task, command) in cases {
             assert_eq!(best(task), command, "{task}");

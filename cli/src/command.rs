@@ -21,6 +21,7 @@ pub enum Kind {
     Reference(&'static str),
     Lines,
     Words,
+    Ids,
     Switch,
 }
 
@@ -160,7 +161,7 @@ impl Command {
         for field in self.all_fields() {
             let given = match field.kind {
                 Kind::Switch => Some(Given::Bool(matches.get_flag(&field.name))),
-                Kind::Words => matches
+                Kind::Words | Kind::Ids => matches
                     .get_many::<String>(&field.name)
                     .map(|words| Given::Text(words.cloned().collect::<Vec<_>>().join(" "))),
                 _ => matches.get_one::<Given>(&field.name).cloned(),
@@ -212,6 +213,7 @@ fn arg(field: &Field) -> Arg {
     match field.kind {
         Kind::Switch => arg.action(ArgAction::SetTrue),
         Kind::Words => arg.num_args(1..).allow_hyphen_values(true),
+        Kind::Ids => arg.num_args(1..),
         Kind::Choice(choices) => {
             arg.value_parser(PossibleValuesParser::new(choices).map(Given::Text))
         }
@@ -232,6 +234,7 @@ fn value_name(kind: Kind) -> &'static str {
         Kind::Reference(_) => "ID|NAME",
         Kind::Lines => "JSON",
         Kind::Choice(_) => "CHOICE",
+        Kind::Ids => "ID",
         _ => "TEXT",
     }
 }
@@ -296,7 +299,7 @@ fn field_schema(field: &Field) -> Value {
 
 fn type_name(kind: Kind) -> &'static str {
     match kind {
-        Kind::Text | Kind::Words => "string",
+        Kind::Text | Kind::Words | Kind::Ids => "string",
         Kind::Integer => "integer",
         Kind::Number => "number",
         Kind::Money => "dollars",

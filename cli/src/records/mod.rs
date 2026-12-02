@@ -1,7 +1,7 @@
 mod commands;
 mod dependents;
 mod ops;
-mod refs;
+pub mod refs;
 pub mod tables;
 
 use rusqlite::Connection;

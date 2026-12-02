@@ -13,6 +13,8 @@ use crate::{activity, backup, db, registry, suggest};
 
 const ABOUT: &str = "Beka keeps a household's financial records. Create the database once with `beka init`. Find a command with `beka search \"<task>\"`, read its fields with `beka schema <command>`, then run it. Results are JSON on stdout; errors are one sentence on stderr.";
 
+const CHANGES_SHOWN: usize = 50;
+
 #[derive(Clone, Copy)]
 pub enum Layout {
     Pretty,
@@ -94,26 +96,45 @@ pub fn tree(commands: &[Command]) -> clap::Command {
         );
     let mut groups: Vec<(&str, Vec<(&str, &Command)>)> = Vec::new();
     for command in commands {
-        match command.name.split_once(' ') {
-            None => root = root.subcommand(command.clap(&command.name)),
-            Some((group, verb)) => match groups.iter_mut().find(|(name, _)| *name == group) {
+        if let Some((group, verb)) = command.name.split_once(' ') {
+            match groups.iter_mut().find(|(name, _)| *name == group) {
                 Some((_, members)) => members.push((verb, command)),
                 None => groups.push((group, vec![(verb, command)])),
-            },
+            }
+        }
+    }
+    for command in commands
+        .iter()
+        .filter(|command| !command.name.contains(' '))
+    {
+        if !groups.iter().any(|(group, _)| *group == command.name) {
+            root = root.subcommand(command.clap(&command.name));
         }
     }
     for (group, members) in groups {
-        let verbs: Vec<&str> = members.iter().map(|(verb, _)| *verb).collect();
-        let parent = clap::Command::new(group.to_string())
-            .about(format!("Work with {group}: {}.", verbs.join(", ")))
-            .subcommand_required(true)
-            .arg_required_else_help(true)
-            .disable_help_subcommand(true);
-        root = root.subcommand(members.iter().fold(parent, |parent, (verb, command)| {
-            parent.subcommand(command.clap(verb))
-        }));
+        let own = commands.iter().find(|command| command.name == group);
+        root = root.subcommand(members.iter().fold(
+            group_parent(group, own, &members),
+            |parent, (verb, command)| parent.subcommand(command.clap(verb)),
+        ));
     }
     root
+}
+
+fn group_parent(group: &str, own: Option<&Command>, members: &[(&str, &Command)]) -> clap::Command {
+    let verbs: Vec<&str> = members.iter().map(|(verb, _)| *verb).collect();
+    let parent = match own {
+        Some(command) => command
+            .clap(group)
+            .after_help(format!("Also: {group} {}.", verbs.join(", ")))
+            .args_conflicts_with_subcommands(true)
+            .subcommand_negates_reqs(true),
+        None => clap::Command::new(group.to_string())
+            .about(format!("Work with {group}: {}.", verbs.join(", ")))
+            .subcommand_required(true)
+            .arg_required_else_help(true),
+    };
+    parent.disable_help_subcommand(true)
 }
 
 fn leaf(matches: &ArgMatches) -> (String, &ArgMatches) {
@@ -162,9 +183,15 @@ fn write(handler: &Writer, destructive: bool, path: &Path, input: &Input) -> Res
         input,
     )?;
     if dry_run {
-        let changes = activity::since(&tx, start)?;
+        let mut changes = activity::since(&tx, start)?;
         tx.rollback()?;
-        return Ok(json!({ "dry_run": true, "result": result, "changes": changes }));
+        let more = changes.len().saturating_sub(CHANGES_SHOWN);
+        changes.truncate(CHANGES_SHOWN);
+        let mut shown = json!({ "dry_run": true, "result": result, "changes": changes });
+        if more > 0 {
+            shown["more_changes"] = json!(more);
+        }
+        return Ok(shown);
     }
     tx.commit()?;
     Ok(result)
