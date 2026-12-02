@@ -37,6 +37,37 @@ pub fn share(total: i64, count: i64) -> i64 {
     (2 * total + count).div_euclid(2 * count)
 }
 
+pub fn format_money(cents: i64) -> String {
+    let magnitude = cents.unsigned_abs();
+    format!(
+        "{}${}.{:02}",
+        minus(cents),
+        grouped(magnitude / 100),
+        magnitude % 100
+    )
+}
+
+pub fn format_whole_dollars(cents: i64) -> String {
+    let rounded = (cents.unsigned_abs() + 50) / 100;
+    format!("{}${}", minus(cents), grouped(rounded))
+}
+
+fn minus(cents: i64) -> &'static str {
+    if cents < 0 { "\u{2212}" } else { "" }
+}
+
+fn grouped(whole: u64) -> String {
+    let digits = whole.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 pub fn dollars(cents: i64) -> Value {
     let sign = if cents < 0 { "-" } else { "" };
     let magnitude = cents.unsigned_abs();
@@ -85,6 +116,22 @@ mod tests {
         ];
         for ((total, count), share_of) in cases {
             assert_eq!(share(total, count), share_of, "{total}/{count}");
+        }
+    }
+
+    #[test]
+    fn formats_money_for_people_with_a_true_minus_sign() {
+        let cases = [
+            (0, "$0.00", "$0"),
+            (5, "$0.05", "$0"),
+            (99_950, "$999.50", "$1,000"),
+            (123_456_789, "$1,234,567.89", "$1,234,568"),
+            (-1_545, "\u{2212}$15.45", "\u{2212}$15"),
+            (-100_000_000, "\u{2212}$1,000,000.00", "\u{2212}$1,000,000"),
+        ];
+        for (cents, money, whole) in cases {
+            assert_eq!(format_money(cents), money, "{cents}");
+            assert_eq!(format_whole_dollars(cents), whole, "{cents}");
         }
     }
 

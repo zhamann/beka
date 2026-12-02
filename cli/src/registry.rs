@@ -1,6 +1,8 @@
 use crate::command::Command;
 use crate::records::{self, tables};
-use crate::{convert, import, init, notes, recategorize, recurring, schema, search, sql, views};
+use crate::{
+    convert, import, init, notes, recategorize, recurring, render, schema, search, sql, views,
+};
 
 pub fn commands() -> Vec<Command> {
     let mut all = vec![
@@ -20,6 +22,7 @@ pub fn commands() -> Vec<Command> {
     all.push(recategorize::command());
     all.extend(recurring::commands());
     all.extend(views::commands());
+    all.push(render::command());
     all
 }
 
@@ -59,7 +62,8 @@ mod tests {
             );
             assert_eq!(
                 fields.contains(&"force".to_string()),
-                command.name.ends_with(" rm") || command.name == "import undo",
+                command.name.ends_with(" rm")
+                    || ["import undo", "render"].contains(&command.name.as_str()),
                 "{}",
                 command.name
             );

@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::money::dollars;
 
 use crate::cli::{Layout, Outcome, run};
 
@@ -98,6 +101,62 @@ impl Household {
         let household = Self::imported();
         household.add_recurring(&read_json("sample/seed.json")["recurring"]);
         household
+    }
+
+    pub fn paid() -> Self {
+        let household = Self::whole();
+        let deposits = household.run(&[
+            "transactions",
+            "list",
+            "--merchant",
+            "Brightline Logistics",
+            "--limit",
+            "1000",
+        ]);
+        let mut by_date: BTreeMap<String, i64> = BTreeMap::new();
+        for deposit in deposits.as_array().unwrap() {
+            *by_date
+                .entry(text(&deposit["date"]).to_string())
+                .or_default() += cents(&deposit["amount"]);
+        }
+        for (date, net) in by_date {
+            household.add_paystub(&date, net);
+        }
+        household
+    }
+
+    fn add_paystub(&self, date: &str, net: i64) {
+        let gross = net * 5 / 3;
+        let part = |basis_points: i64| gross * basis_points / 10_000;
+        let withheld = [
+            ("401(k)", part(800), "pre_tax"),
+            ("Federal income tax", part(1800), "tax"),
+            ("Social Security", part(620), "tax"),
+            ("Medicare", part(145), "tax"),
+        ];
+        let state = gross - net - withheld.iter().map(|line| line.1).sum::<i64>();
+        let lines: Vec<Value> = withheld
+            .into_iter()
+            .chain([
+                ("State income tax", state, "tax"),
+                ("401(k) match", part(400), "employer"),
+            ])
+            .map(|(name, amount, kind)| json!({ "name": name, "amount": dollars(amount), "kind": kind }))
+            .collect();
+        self.run(&[
+            "paystubs",
+            "add",
+            "--job",
+            "Brightline Logistics",
+            "--date",
+            date,
+            "--gross",
+            &dollars(gross).to_string(),
+            "--net",
+            &dollars(net).to_string(),
+            "--lines",
+            &Value::Array(lines).to_string(),
+        ]);
     }
 
     fn add_people_and_accounts(&self, seed: &Value) {
