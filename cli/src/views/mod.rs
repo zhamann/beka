@@ -1,0 +1,205 @@
+mod income;
+mod overview;
+mod spending;
+mod status;
+
+use crate::command::{Command, Field, Handler, Kind};
+use crate::on;
+
+fn monthly(command: Command) -> Command {
+    let [from, to] = on::month_fields();
+    command.field(from).field(to).field(on::field())
+}
+
+pub fn commands() -> Vec<Command> {
+    vec![
+        monthly(
+            Command::new(
+                "overview",
+                "Each month's income (paystub net pay plus income transactions), recurring payments, other spending and what was left over, with the average over complete months.",
+                Handler::Read(Box::new(overview::overview)),
+            )
+            .keywords(&[
+                "summary", "cash", "flow", "left", "over", "saved", "save", "month", "budget",
+                "net", "dashboard",
+            ]),
+        ),
+        monthly(
+            Command::new(
+                "spending",
+                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months.",
+                Handler::Read(Box::new(spending::spending)),
+            )
+            .keywords(&[
+                "spend", "spent", "category", "categories", "groceries", "dining", "month",
+                "expenses", "cost", "much", "budget",
+            ])
+            .field(Field::flag(
+                "category",
+                Kind::Reference("categories"),
+                "Show only this category, by id or name.",
+            )),
+        ),
+        monthly(
+            Command::new(
+                "income",
+                "Income by month: paystubs by job with their lines totaled by name, and income transactions by merchant.",
+                Handler::Read(Box::new(income::income)),
+            )
+            .keywords(&[
+                "paycheck", "paystub", "salary", "earned", "wages", "deposits", "pay", "taxes",
+                "withholding",
+            ]),
+        ),
+        Command::new(
+            "status",
+            "What needs attention: transactions not imported lately, uncategorized transactions and recurring payments that are overdue.",
+            Handler::Read(Box::new(status::status)),
+        )
+        .keywords(&[
+            "reminders", "stale", "attention", "todo", "overdue", "missing", "fresh", "check",
+            "late",
+        ])
+        .field(on::field()),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::household::Household;
+
+    const ON: &str = "2026-05-10";
+
+    fn household() -> Household {
+        let household = Household::with_checking();
+        household.run(&["categories", "add", "--name", "Salary", "--type", "income"]);
+        household.run(&[
+            "categories",
+            "add",
+            "--name",
+            "Transfers",
+            "--type",
+            "excluded",
+        ]);
+        household.run(&["members", "add", "--name", "Sam"]);
+        household.run(&["jobs", "add", "--member", "Sam", "--employer", "Acme"]);
+        household.import(
+            &[
+                "2026-03-05,Netflix,NETFLIX.COM,-15.49,Uncategorized,Checking",
+                "2026-04-05,Netflix,NETFLIX.COM,-15.49,Uncategorized,Checking",
+                "2026-04-12,Market,MARKET,-80.00,Uncategorized,Checking",
+                "2026-04-15,Side Gig,PAYMENT,250.00,Salary,Checking",
+                "2026-04-20,Savings,TRANSFER,-500.00,Transfers,Checking",
+            ],
+            ON,
+        );
+        household.run(&[
+            "recurring",
+            "add",
+            "--merchant",
+            "Netflix",
+            "--frequency",
+            "monthly",
+        ]);
+        household.run(&[
+            "paystubs",
+            "add",
+            "--job",
+            "Acme",
+            "--date",
+            "2026-04-30",
+            "--gross",
+            "3000",
+            "--net",
+            "2200",
+            "--lines",
+            r#"[{"name": "Federal income tax", "amount": 500, "kind": "tax"}, {"name": "Federal income tax", "amount": 100, "kind": "tax"}, {"name": "401(k)", "amount": 200, "kind": "pre_tax"}]"#,
+        ]);
+        household
+    }
+
+    fn parsed(text: &str) -> Value {
+        serde_json::from_str(text).unwrap()
+    }
+
+    fn month<'a>(shown: &'a Value, month: &str) -> &'a Value {
+        shown["months"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|shown| shown["month"] == month)
+            .unwrap()
+    }
+
+    #[test]
+    fn overview_splits_each_month_into_income_recurring_and_spending() {
+        let shown = household().run(&["overview", "--from", "2026-03", "--on", ON]);
+        assert_eq!(
+            *month(&shown, "2026-04"),
+            parsed(
+                r#"{"month": "2026-04", "complete": true,
+                    "income": {"total": 2450.00, "paystubs": 2200.00, "transactions": 250.00},
+                    "recurring": 15.49, "spending": 80.00, "left_over": 2354.51}"#
+            )
+        );
+        assert_eq!(month(&shown, "2026-05")["complete"], false);
+        assert_eq!(shown["average"]["months"], 2);
+        assert_eq!(shown["average"]["spending"], parsed("40.00"));
+    }
+
+    #[test]
+    fn income_totals_paystub_lines_by_name() {
+        let shown =
+            household().run(&["income", "--from", "2026-04", "--to", "2026-04", "--on", ON]);
+        let april = month(&shown, "2026-04");
+        assert_eq!(april["total"], parsed("2450.00"));
+        let job = &april["paystubs"][0];
+        assert_eq!(
+            (job["job"].clone(), job["net"].clone()),
+            (json!("Acme"), parsed("2200.00"))
+        );
+        assert_eq!(
+            job["lines"],
+            parsed(
+                r#"[{"name": "Federal income tax", "kind": "tax", "amount": 600.00},
+                    {"name": "401(k)", "kind": "pre_tax", "amount": 200.00}]"#
+            )
+        );
+        assert_eq!(april["transactions"]["sources"][0]["merchant"], "Side Gig");
+    }
+
+    #[test]
+    fn spending_shows_the_recurring_part_of_each_category() {
+        let shown = household().run(&["spending", "--from", "2026-04", "--on", ON]);
+        let categories = shown["categories"].as_array().unwrap();
+        assert_eq!(categories.len(), 1);
+        assert_eq!(
+            categories[0]["by_month"]["2026-04"],
+            json!({"total": 95.49, "recurring": 15.49})
+        );
+    }
+
+    #[test]
+    fn status_reminds_about_stale_uncategorized_and_overdue() {
+        let household = household();
+        let kinds = |on: &str| -> Vec<Value> {
+            household.run(&["status", "--on", on])["reminders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|reminder| reminder["kind"].clone())
+                .collect()
+        };
+        assert_eq!(kinds(ON), [json!("uncategorized")]);
+        assert_eq!(
+            kinds("2026-07-20"),
+            [
+                json!("transactions"),
+                json!("uncategorized"),
+                json!("recurring-overdue")
+            ]
+        );
+    }
+}

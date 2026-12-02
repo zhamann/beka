@@ -30,6 +30,13 @@ pub fn parse_dollars(input: &str) -> Result<i64, String> {
     Ok(if negative { -cents } else { cents })
 }
 
+pub fn share(total: i64, count: i64) -> i64 {
+    if count <= 0 {
+        return 0;
+    }
+    (2 * total + count).div_euclid(2 * count)
+}
+
 pub fn dollars(cents: i64) -> Value {
     let sign = if cents < 0 { "-" } else { "" };
     let magnitude = cents.unsigned_abs();
@@ -64,6 +71,20 @@ mod tests {
     fn rejects_what_isnt_dollars() {
         for input in ["", "-", "12.345", "abc", "1.2.3", "12e3", ".", "--5"] {
             assert!(parse_dollars(input).is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn shares_round_halves_up() {
+        let cases = [
+            ((5, 2), 3),
+            ((-5, 2), -2),
+            ((7, 3), 2),
+            ((1158 * 12, 12), 1158),
+            ((1, 0), 0),
+        ];
+        for ((total, count), share_of) in cases {
+            assert_eq!(share(total, count), share_of, "{total}/{count}");
         }
     }
 

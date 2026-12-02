@@ -1,6 +1,6 @@
 use super::{Column, Table};
-use crate::cards;
 use crate::command::Kind;
+use crate::recurring::link;
 
 const DETAILS: &str = "Free text for agents to read; it replaces what's there.";
 
@@ -97,7 +97,7 @@ pub static ACCOUNTS: Table = Table {
         ),
     ],
     order: "archived, name COLLATE NOCASE",
-    after_write: Some(cards::sync_annual_fee),
+    after_write: Some(link::after_account_write),
 };
 
 pub static CATEGORIES: Table = Table {
@@ -268,7 +268,7 @@ pub static TRANSACTIONS: Table = Table {
         .default("Uncategorized"),
     ],
     order: "date DESC, id DESC",
-    after_write: None,
+    after_write: Some(link::after_transaction_write),
 };
 
 pub static ALL: [&Table; 7] = [
