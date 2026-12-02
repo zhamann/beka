@@ -1,0 +1,156 @@
+use serde_json::{Value, json};
+
+use crate::command::{Command, Field, Handler, Input, Kind};
+use crate::error::{Error, Result};
+
+const RESULTS: usize = 5;
+
+const STOPWORDS: &[&str] = &[
+    "a", "an", "and", "the", "to", "of", "for", "in", "on", "at", "by", "with", "my", "our", "is",
+    "it", "i", "we", "me", "from", "into", "this", "that", "what", "how", "do", "does",
+];
+
+pub fn command() -> Command {
+    Command::new(
+        "search",
+        "Find the commands for a task described in plain words, best match first.",
+        Handler::Catalog(run),
+    )
+    .keywords(&["find", "command", "help", "how", "which"])
+    .field(Field::positional(
+        "task",
+        Kind::Words,
+        "What you want to do, like \"record a paycheck\".",
+    ))
+}
+
+fn run(commands: &[Command], input: &Input) -> Result<Value> {
+    let task = input.text("task").unwrap_or_default();
+    if words(task).is_empty() {
+        return Err(Error::usage("Describe the task to search for."));
+    }
+    let found: Vec<Value> = rank(commands, task)
+        .into_iter()
+        .map(|command| json!({ "command": command.name, "summary": command.summary }))
+        .collect();
+    Ok(Value::Array(found))
+}
+
+pub fn rank<'a>(commands: &'a [Command], task: &str) -> Vec<&'a Command> {
+    let tokens = words(task);
+    let mut scored: Vec<(usize, usize, &Command)> = commands
+        .iter()
+        .enumerate()
+        .map(|(order, command)| (score(command, &tokens), order, command))
+        .filter(|(score, _, _)| *score > 0)
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored
+        .into_iter()
+        .take(RESULTS)
+        .map(|(_, _, command)| command)
+        .collect()
+}
+
+fn score(command: &Command, tokens: &[String]) -> usize {
+    let terms: Vec<(String, usize)> = [
+        (command.name.as_str(), 6),
+        (command.keywords.join(" ").as_str(), 3),
+        (command.summary.as_str(), 2),
+    ]
+    .into_iter()
+    .flat_map(|(text, weight)| words(text).into_iter().map(move |word| (word, weight)))
+    .chain(
+        command
+            .fields
+            .iter()
+            .flat_map(|field| words(&field.name))
+            .map(|word| (word, 1)),
+    )
+    .collect();
+    tokens
+        .iter()
+        .map(|token| {
+            terms
+                .iter()
+                .filter(|(term, _)| term == token)
+                .map(|(_, weight)| *weight)
+                .max()
+                .unwrap_or(0)
+        })
+        .sum()
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|word| !word.is_empty() && !STOPWORDS.contains(&word.as_str()))
+        .map(|word| stem(&word))
+        .collect()
+}
+
+fn stem(word: &str) -> String {
+    if let Some(root) = word.strip_suffix("ies").filter(|root| root.len() >= 3) {
+        return format!("{root}y");
+    }
+    if let Some(root) = word
+        .strip_suffix("es")
+        .filter(|root| ["x", "ch", "sh"].iter().any(|end| root.ends_with(end)))
+    {
+        return root.to_string();
+    }
+    match word.strip_suffix('s') {
+        Some(root) if root.len() >= 3 && !root.ends_with('s') => root.to_string(),
+        _ => word.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry;
+
+    fn best(task: &str) -> String {
+        let commands = registry::commands();
+        rank(&commands, task)
+            .first()
+            .map(|command| command.name.clone())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn finds_the_command_for_a_task() {
+        let cases = [
+            ("record a paycheck", "paystubs add"),
+            ("delete a credit card", "accounts rm"),
+            ("rename a category", "categories set"),
+            ("show all transactions", "transactions list"),
+            ("search my notes about insurance", "notes search"),
+            ("run a sql query", "sql"),
+            ("create a new database", "init"),
+            ("initialize the database", "init"),
+            ("add a household member", "members add"),
+            ("what fields does a command take", "schema"),
+        ];
+        for (task, command) in cases {
+            assert_eq!(best(task), command, "{task}");
+        }
+    }
+
+    #[test]
+    fn returns_at_most_five_and_nothing_for_nonsense() {
+        let commands = registry::commands();
+        assert_eq!(rank(&commands, "add").len(), RESULTS);
+        assert!(rank(&commands, "zebra quasar").is_empty());
+    }
+
+    #[test]
+    fn stems_plurals() {
+        assert_eq!(stem("categories"), "category");
+        assert_eq!(stem("accounts"), "account");
+        assert_eq!(stem("address"), "address");
+        assert_eq!(stem("fees"), "fee");
+        assert_eq!(stem("taxes"), "tax");
+        assert_eq!(stem("notes"), "note");
+    }
+}
