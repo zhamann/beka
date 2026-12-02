@@ -88,6 +88,14 @@ impl Date {
             month: self.month,
         }
     }
+
+    pub fn long(self) -> String {
+        format!("{} {}, {}", self.month().word(), self.day, self.year)
+    }
+
+    pub fn short(self) -> String {
+        format!("{} {}", self.month().abbreviation(), self.day)
+    }
 }
 
 impl std::fmt::Display for Date {
@@ -132,8 +140,16 @@ impl Month {
     }
 
     pub fn name(self) -> String {
+        format!("{} {}", self.word(), self.year)
+    }
+
+    pub fn word(self) -> &'static str {
         let index = usize::try_from(self.month - 1).unwrap_or_default();
-        format!("{} {}", MONTH_NAMES[index], self.year)
+        MONTH_NAMES[index]
+    }
+
+    pub fn abbreviation(self) -> &'static str {
+        &self.word()[..3]
     }
 
     pub fn through(self, last: Self) -> Vec<Self> {
@@ -212,6 +228,9 @@ mod tests {
             .collect();
         assert_eq!(months, ["2025-10", "2025-11", "2025-12", "2026-01"]);
         assert_eq!(october.name(), "October 2025");
+        assert_eq!(october.abbreviation(), "Oct");
+        assert_eq!(date("2026-09-06").long(), "September 6, 2026");
+        assert_eq!(date("2026-09-06").short(), "Sep 6");
         assert_eq!(october.last().to_string(), "2025-10-31");
         assert_eq!(Month::parse("2025-13"), None);
     }

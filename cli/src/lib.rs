@@ -24,6 +24,7 @@ mod recategorize;
 mod records;
 mod recurring;
 mod registry;
+mod render;
 mod schema;
 mod search;
 mod sql;

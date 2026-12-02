@@ -14,7 +14,7 @@ use schedule::FREQUENCIES;
 
 const STATUSES: &[&str] = &["active", "ended", "dismissed"];
 
-fn list(conn: &Connection, input: &Input) -> Result<Value> {
+pub fn list(conn: &Connection, input: &Input) -> Result<Value> {
     let on = on::day(conn, input)?;
     let status = input.text("status").unwrap_or("active");
     let found = match status {

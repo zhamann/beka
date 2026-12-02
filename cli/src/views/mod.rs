@@ -1,12 +1,12 @@
-mod income;
-mod overview;
-mod spending;
+pub mod income;
+pub mod overview;
+pub mod spending;
 mod status;
 
 use crate::command::{Command, Field, Handler, Kind};
 use crate::on;
 
-fn monthly(command: Command) -> Command {
+pub fn monthly(command: Command) -> Command {
     let [from, to] = on::month_fields();
     command.field(from).field(to).field(on::field())
 }
