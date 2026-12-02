@@ -1,8 +1,6 @@
 use crate::command::Command;
 use crate::records::{self, tables};
-use crate::{
-    convert, import, init, notes, recategorize, recurring, render, schema, search, sql, views,
-};
+use crate::{import, init, notes, recategorize, recurring, render, schema, search, sql, views};
 
 pub fn commands() -> Vec<Command> {
     let mut all = vec![
@@ -10,7 +8,6 @@ pub fn commands() -> Vec<Command> {
         schema::command(),
         init::command(),
         sql::command(),
-        convert::command(),
     ];
     for table in tables::ALL {
         all.extend(records::commands(table));

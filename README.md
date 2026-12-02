@@ -38,17 +38,6 @@ creates the database. Beka finds it in this order:
 
 The first change each day copies the database into a `backups/` folder beside it, keeping the last 14 days. To restore one, copy it over `beka.db`. A backup holds everything, so keep copies as private as the database, and copy the folder somewhere else if you want backups off the machine.
 
-### Moving from the web app
-
-Earlier versions of Beka were a self-hosted web app. Instead of `beka init`, convert its database (here into the macOS default location):
-
-```sh
-mkdir -p ~/Library/Application\ Support/beka
-beka convert /path/to/old/beka.db --to ~/Library/Application\ Support/beka/beka.db
-```
-
-Convert reads the old file without changing it or the files beside it, and works from a private snapshot, so it's safe while the web app is still running. It refuses to overwrite anything at `--to`, and it builds the new database beside it and moves it into place only when every step has succeeded. Nothing you entered is lost: fields the CLI no longer tracks (balances, card rewards and credits, pay settings, other income, transaction notes) go into the matching record's `details` text or into notes. It prints counts per table, never your data. Add `--dry-run` to see the report without writing anything.
-
 ## Using it with an agent
 
 Add one line to your agent's instructions (`AGENTS.md`, `CLAUDE.md`, or wherever it reads them):
@@ -90,7 +79,6 @@ Every result is JSON on stdout. Errors are one sentence on stderr. Every change 
 | `members`, `accounts`, `categories`, `jobs`, `paystubs`, `transactions`, `notes` | `add`, `set`, `rm`, `list`, and `get` for each kind of record; `notes search` finds notes. |
 | `sql "<query>"` | Run a read-only SQL query. |
 | `render <view> --out <file.html>` | Draw a view as a page for a person to read. |
-| `convert <old.db> --to <new.db>` | Convert the web app's database. |
 
 Views take `--on YYYY-MM-DD` to see things as of another day, and the monthly ones take `--from` and `--to` months. `beka <command> --help` explains any of them.
 
