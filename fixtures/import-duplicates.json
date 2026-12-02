@@ -1,0 +1,106 @@
+{
+  "rows": [
+    {
+      "line": 2,
+      "date": "2026-11-05",
+      "account": "Grocery Cash Card",
+      "merchant": "Kroger",
+      "description": "KROGER #0412",
+      "amount_cents": -6482,
+      "category": "Groceries",
+      "decision": "skip"
+    },
+    {
+      "line": 3,
+      "date": "2026-11-05",
+      "account": "Grocery Cash Card",
+      "merchant": "Kroger",
+      "description": "KROGER #0412",
+      "amount_cents": -6482,
+      "category": "Groceries",
+      "decision": "import"
+    },
+    {
+      "line": 4,
+      "date": "2026-11-03",
+      "account": "Everyday Visa",
+      "merchant": "Panera Bread",
+      "description": "panera bread",
+      "amount_cents": -4271,
+      "category": "Dining & Drinks",
+      "decision": "skip"
+    },
+    {
+      "line": 5,
+      "date": "2026-11-04",
+      "account": "Everyday Visa",
+      "merchant": "Shell",
+      "description": "SHELL OIL 5742",
+      "amount_cents": -5509,
+      "category": "Auto & Transport",
+      "decision": "import"
+    },
+    {
+      "line": 6,
+      "date": "2026-11-06",
+      "account": "Grocery Cash Card",
+      "merchant": "Chipotle",
+      "description": "CHIPOTLE",
+      "amount_cents": -3820,
+      "category": "Dining & Drinks",
+      "decision": "import"
+    },
+    {
+      "line": 7,
+      "date": "2026-11-02",
+      "account": "Everyday Visa",
+      "merchant": "Planet Fitness",
+      "description": "PLANET FITNESS CLUB FEES",
+      "amount_cents": -2498,
+      "category": "Health & Wellness",
+      "decision": "import"
+    },
+    {
+      "line": 8,
+      "date": "2026-11-02",
+      "account": "Joint Checking",
+      "merchant": "Rental income",
+      "description": "ZELLE FROM J MORALES RENT",
+      "amount_cents": 95000,
+      "category": "Income",
+      "decision": "skip"
+    },
+    {
+      "line": 9,
+      "date": "2026-11-13",
+      "account": "Everyday Visa",
+      "merchant": "Trader Joe's",
+      "description": "TRADER JOE'S #552",
+      "amount_cents": -4110,
+      "category": "Groceries",
+      "decision": "import"
+    },
+    {
+      "line": 10,
+      "date": "2026-11-13",
+      "account": "Everyday Visa",
+      "merchant": "Trader Joe's",
+      "description": "TRADER JOE'S #552",
+      "amount_cents": -4110,
+      "category": "Groceries",
+      "decision": "import"
+    },
+    {
+      "line": 11,
+      "date": "2026-11-14",
+      "account": "Joint Checking",
+      "merchant": "Corner Store",
+      "description": "CORNER STORE 18",
+      "amount_cents": -650,
+      "category": "Uncategorized",
+      "decision": "import"
+    }
+  ],
+  "added": 7,
+  "skipped": 3
+}

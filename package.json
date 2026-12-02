@@ -16,8 +16,10 @@
     "format:check": "bun fmt --check",
     "typecheck": "astro check --noSync",
     "check:lockfile": "bun tools/check-lockfile.mjs",
+    "check:data": "tools/check-no-data",
     "test": "vitest run",
-    "verify": "astro sync && bun run --parallel --no-exit-on-error lint typecheck format:check test",
+    "fixtures": "vitest run --update=all src/server/reference-fixtures.test.ts",
+    "verify": "astro sync && bun run --parallel --no-exit-on-error check:data lint typecheck format:check test",
     "prepare": "[ -n \"$CI\" ] || git config core.hooksPath .githooks || true"
   },
   "dependencies": {

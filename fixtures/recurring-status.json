@@ -1,0 +1,298 @@
+[
+  {
+    "on": "2026-11-06",
+    "payments": [
+      {
+        "name": "Amazon Prime",
+        "merchant": "Amazon Prime",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": "2026-03-03",
+        "next_charge": "2027-03-03",
+        "overdue": false,
+        "amount_cents": 13900,
+        "monthly_cents": 1158
+      },
+      {
+        "name": "Car registration",
+        "merchant": "Car registration",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-03-15",
+        "overdue": false,
+        "amount_cents": 14800,
+        "monthly_cents": 1233
+      },
+      {
+        "name": "City Power & Light",
+        "merchant": "City Power & Light",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-09",
+        "next_charge": "2026-12-09",
+        "overdue": false,
+        "amount_cents": 18574,
+        "monthly_cents": 18574
+      },
+      {
+        "name": "Everyday Visa annual fee",
+        "merchant": "Everyday Visa annual fee",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-04-01",
+        "overdue": false,
+        "amount_cents": 9500,
+        "monthly_cents": 792
+      },
+      {
+        "name": "Fiberlink Internet",
+        "merchant": "Fiberlink Internet",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-18",
+        "next_charge": "2026-11-18",
+        "overdue": false,
+        "amount_cents": 7000,
+        "monthly_cents": 7000
+      },
+      {
+        "name": "Grocery Cash Card annual fee",
+        "merchant": "Grocery Cash Card annual fee",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-09-01",
+        "overdue": false,
+        "amount_cents": 9500,
+        "monthly_cents": 792
+      },
+      {
+        "name": "Lakeview Mortgage",
+        "merchant": "Lakeview Mortgage",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-01",
+        "next_charge": "2026-12-01",
+        "overdue": false,
+        "amount_cents": 164518,
+        "monthly_cents": 164518
+      },
+      {
+        "name": "Metro Water",
+        "merchant": "Metro Water",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-14",
+        "next_charge": "2026-11-14",
+        "overdue": false,
+        "amount_cents": 4961,
+        "monthly_cents": 4961
+      },
+      {
+        "name": "Nelnet",
+        "merchant": "Nelnet",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-12",
+        "next_charge": "2026-11-12",
+        "overdue": false,
+        "amount_cents": 26540,
+        "monthly_cents": 26540
+      },
+      {
+        "name": "Netflix",
+        "merchant": "Netflix",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-07",
+        "next_charge": "2026-12-07",
+        "overdue": false,
+        "amount_cents": 1549,
+        "monthly_cents": 1549
+      },
+      {
+        "name": "Northside Credit Union",
+        "merchant": "Northside Credit Union",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-03",
+        "next_charge": "2026-12-03",
+        "overdue": false,
+        "amount_cents": 41200,
+        "monthly_cents": 41200
+      },
+      {
+        "name": "Planet Fitness",
+        "merchant": "Planet Fitness",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-02",
+        "next_charge": "2026-12-02",
+        "overdue": false,
+        "amount_cents": 2499,
+        "monthly_cents": 2499
+      },
+      {
+        "name": "State Farm",
+        "merchant": "State Farm",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-20",
+        "next_charge": "2026-11-20",
+        "overdue": false,
+        "amount_cents": 16830,
+        "monthly_cents": 16830
+      }
+    ]
+  },
+  {
+    "on": "2027-01-31",
+    "payments": [
+      {
+        "name": "Amazon Prime",
+        "merchant": "Amazon Prime",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": "2026-03-03",
+        "next_charge": "2027-03-03",
+        "overdue": false,
+        "amount_cents": 13900,
+        "monthly_cents": 1158
+      },
+      {
+        "name": "Car registration",
+        "merchant": "Car registration",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-03-15",
+        "overdue": false,
+        "amount_cents": 14800,
+        "monthly_cents": 1233
+      },
+      {
+        "name": "City Power & Light",
+        "merchant": "City Power & Light",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-09",
+        "next_charge": "2027-02-09",
+        "overdue": true,
+        "amount_cents": 18960,
+        "monthly_cents": 18960
+      },
+      {
+        "name": "Everyday Visa annual fee",
+        "merchant": "Everyday Visa annual fee",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-04-01",
+        "overdue": false,
+        "amount_cents": 9500,
+        "monthly_cents": 792
+      },
+      {
+        "name": "Fiberlink Internet",
+        "merchant": "Fiberlink Internet",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-18",
+        "next_charge": "2027-02-18",
+        "overdue": true,
+        "amount_cents": 7000,
+        "monthly_cents": 7000
+      },
+      {
+        "name": "Grocery Cash Card annual fee",
+        "merchant": "Grocery Cash Card annual fee",
+        "status": "active",
+        "frequency": "yearly",
+        "last_charge": null,
+        "next_charge": "2027-09-01",
+        "overdue": false,
+        "amount_cents": 9500,
+        "monthly_cents": 792
+      },
+      {
+        "name": "Lakeview Mortgage",
+        "merchant": "Lakeview Mortgage",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-01",
+        "next_charge": "2027-02-01",
+        "overdue": true,
+        "amount_cents": 164518,
+        "monthly_cents": 164518
+      },
+      {
+        "name": "Metro Water",
+        "merchant": "Metro Water",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-14",
+        "next_charge": "2027-02-14",
+        "overdue": true,
+        "amount_cents": 4889,
+        "monthly_cents": 4889
+      },
+      {
+        "name": "Nelnet",
+        "merchant": "Nelnet",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-12",
+        "next_charge": "2027-02-12",
+        "overdue": true,
+        "amount_cents": 26540,
+        "monthly_cents": 26540
+      },
+      {
+        "name": "Netflix",
+        "merchant": "Netflix",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-07",
+        "next_charge": "2027-02-07",
+        "overdue": true,
+        "amount_cents": 1549,
+        "monthly_cents": 1549
+      },
+      {
+        "name": "Northside Credit Union",
+        "merchant": "Northside Credit Union",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-03",
+        "next_charge": "2027-02-03",
+        "overdue": true,
+        "amount_cents": 41200,
+        "monthly_cents": 41200
+      },
+      {
+        "name": "Planet Fitness",
+        "merchant": "Planet Fitness",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-11-02",
+        "next_charge": "2027-02-02",
+        "overdue": true,
+        "amount_cents": 2499,
+        "monthly_cents": 2499
+      },
+      {
+        "name": "State Farm",
+        "merchant": "State Farm",
+        "status": "active",
+        "frequency": "monthly",
+        "last_charge": "2026-10-20",
+        "next_charge": "2027-02-20",
+        "overdue": true,
+        "amount_cents": 16830,
+        "monthly_cents": 16830
+      }
+    ]
+  }
+]
