@@ -4,6 +4,7 @@ mod cards;
 mod cli;
 mod command;
 mod constraint;
+mod convert;
 mod csv;
 mod dates;
 mod db;

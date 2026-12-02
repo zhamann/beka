@@ -81,6 +81,7 @@ pub type Writer = Box<dyn Fn(&Change, &Input) -> Result<Value>>;
 pub enum Handler {
     Catalog(fn(&[Command], &Input) -> Result<Value>),
     File(fn(&Path, &Input) -> Result<Value>),
+    Files(fn(&Input) -> Result<Value>),
     Read(Reader),
     Write(Writer),
 }
@@ -122,7 +123,7 @@ impl Command {
     }
 
     pub fn writes(&self) -> bool {
-        matches!(self.handler, Handler::Write(_))
+        matches!(self.handler, Handler::Write(_) | Handler::Files(_))
     }
 
     pub fn all_fields(&self) -> Vec<Field> {

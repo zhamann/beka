@@ -6,9 +6,7 @@ edition = "2024"
 [dependencies]
 clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 dirs = "7.0.0"
-rusqlite = { version = "0.43.0", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled", "hooks"] }
 serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
 strsim = "0.11.1"
-
-[dev-dependencies]
 tempfile = "3.27.0"

@@ -53,8 +53,30 @@ The rule is simple: a column exists only if Beka computes with it. Anything only
 - **`notes search "<text>"`**: finds notes.
 - **`sql "<query>"`**: opens a read-only connection with an authorizer that allows only reads, plus a five-second limit.
 - **`render <overview|spending|income|recurring> --out <file.html>`**: writes a self-contained HTML page with inline SVG in the Daylight look: black ink on white, color kept for money streams and categories, Gabarito for headings and Figtree for text. It needs no network.
-- **`convert <old.db> --to <new.db>`**: converts the web app's database (migrations 0001–0009). Every field that's dropped goes into the matching `details` text or a note, so nothing entered is lost. Balances, card bonuses and credits, job tax settings and other income all become text.
+- **`convert <old.db> --to <new.db>`**: converts the web app's database (migrations 0001–0009). Every field that's dropped goes into the matching `details` text or a note, so nothing entered is lost. Balances, card bonuses and credits, job tax settings and other income all become text. See [Converting](#converting).
 - **Backups**: the first write each day saves a copy with `VACUUM INTO` to `backups/` next to the database, and old copies get pruned.
+
+## Converting
+
+`beka convert` reads only schema version 9, the web app's last, and refuses anything else with a sentence saying why.
+
+**Reading.** It never writes to the old database or the files beside it. If the old database has both a `-wal` and a `-shm` file, convert opens it read-only with `readonly_shm` and no checkpoint on close, then copies it into a temporary snapshot with SQLite's backup API. That snapshot includes changes still in the write-ahead log. Otherwise nothing has the database open, so convert copies the file (and any `-wal`) and checks that their sizes and times didn't change while it copied. A plain read-only open would leave new `-wal` and `-shm` files behind, which is why convert copies instead. It refuses a database with a `-journal` file, because that means a write was interrupted. Everything after that reads from the snapshot.
+
+**Writing.** Convert refuses if `--to` or any of its `-wal`, `-shm` or `-journal` files exist. It builds the new database in a temporary folder beside `--to`, then renames it into place without replacing anything, and only once every step has succeeded. `--dry-run` builds the database the same way, reports on it, and deletes it. The activity triggers are off while it converts, and one activity row records the conversion and its counts afterwards.
+
+**What goes where.** Ids are kept for members, accounts, categories, recurring payments, transactions and jobs, so links stay intact.
+
+- Members keep their names. Birth years go into details.
+- Checking, savings, loan and credit card accounts keep their name, kind, owner and archived flag. Their subtype, institution, last four digits, balances ("Balance $X as of DATE", plus earlier balances), archive date and notes go into details. A loan's interest rate (a fraction in the old schema, a percent now) and minimum payment become columns. Its type, due day, original amount and escrow go into details. A card's annual fee and fee month become columns. Its earning rates, point value, bonuses (with caps, conditions and rotating quarters), credits, foreign transaction fee, limit, APR, due day and carries-balance flag go into details.
+- Brokerage, retirement, HSA and asset accounts become notes, along with any recurring payment charged to them. If one has transactions, convert refuses and names it.
+- Categories keep their names and types, and `Uncategorized` keeps its old id. A note lists the hidden ones.
+- Jobs keep their member, employer and deposit account. Pay, schedule, weekend and holiday rule, W-4, state and local tax, deductions, employer contributions, bonus and paycheck splits go into details. Other income becomes notes.
+- Recurring payments keep every field and status. Links, `not_recurring` markers and each card's annual-fee payment carry over. Stored suggestions are dropped, and so are links to them.
+- An old import could cover several accounts, but an import now belongs to one, so convert splits it into one import per account. Imports with no transactions left go into a note.
+- A note lists the transaction notes, as "Transaction ID: text".
+- Dropped, and counted in the report: category colors, freshness settings, agent keys, the old activity log, stored recurring suggestions, whether the app or the agent made each import, and reward categories that no card bonus uses.
+
+The report lists counts per table and the kinds of fields that went into details or notes, never row contents.
 
 ## Cut
 

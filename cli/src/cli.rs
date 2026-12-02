@@ -156,6 +156,7 @@ fn execute(
     match &command.handler {
         Handler::Catalog(handler) => handler(commands, input),
         Handler::File(handler) => handler(&path()?, input),
+        Handler::Files(handler) => handler(input),
         Handler::Read(handler) => handler(&db::open(&path()?)?, input),
         Handler::Write(handler) => write(handler, command.destructive, &path()?, input),
     }
