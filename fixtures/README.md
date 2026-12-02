@@ -8,8 +8,7 @@ What the old TypeScript web app computed for the made-up household in `sample/`,
 - `recurring-status.json`: each active or ended payment's last charge, next expected charge, amount and whether it's overdue, on 2026-11-06 (nothing is overdue) and on 2027-01-31 (the monthly bills are).
 - `import-duplicates.csv`: an upload made from the household's own rows: exact duplicates of stored rows, one with another date format and description case, near misses (another description, account or amount), and a repeat within the file.
 - `import-duplicates.json`: which rows of `import-duplicates.csv` import into the household and which are skipped as duplicates, with the totals added and skipped.
-- `v0-sample.sql`: the whole household as a SQL dump in the web app's schema (migrations 0001 to 0009, `user_version` 9), for testing `beka convert`. Timestamps are fixed at 2026-11-06T12:00:00.000Z so the dump is the same on every run.
 
-They were written by a Vitest script in the web app (`src/server/reference-fixtures.test.ts`, removed with the app when Beka became a CLI) and are now frozen: nothing regenerates them. `cargo test` checks the CLI against them (`src/fixtures.rs`, `src/convert/tests.rs`). If a deliberate change makes Beka disagree with one, edit the fixture by hand in the same pull request and explain why.
+They were written by a Vitest script in the web app (`src/server/reference-fixtures.test.ts`, removed with the app when Beka became a CLI) and are now frozen: nothing regenerates them. `cargo test` checks the CLI against them (`src/fixtures.rs`). If a deliberate change makes Beka disagree with one, edit the fixture by hand in the same pull request and explain why.
 
 Everything here comes from `sample/`. Never add real household data.

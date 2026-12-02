@@ -17,9 +17,8 @@ Beka is a local program and a local SQLite file. There's no server, password, or
 Within that, these are in scope:
 
 - `beka sql` must stay read-only: a query must not be able to change the database, attach another file, or run past its time limit.
-- `beka convert` must never change the old database or the files beside it, and must never overwrite an existing file.
 - `beka render` must write a page that loads nothing from the network and that can't run script from the household's data (for example, a merchant name in an imported CSV).
 - Importing a crafted CSV must not do anything beyond adding transactions, or reach files other than the database.
-- Output must not reveal data the command wasn't asked for, and `convert` reports counts only.
+- Output must not reveal data the command wasn't asked for.
 
 An agent that runs `beka` can read and change everything in the database; choose agents and model providers you trust with that.

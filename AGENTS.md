@@ -11,7 +11,7 @@ The repository is public. Real household data must never enter it, whether as a 
 - Never open, list, copy, or read a real database or seed: `data/`, `local/`, any `beka.db` outside a temporary directory, or the platform data folder (`~/Library/Application Support/beka` on macOS, `~/.local/share/beka` on Linux). Run the binary only with `--db` pointing into a temporary directory.
 - Fixtures and test databases come only from the made-up household in `sample/` and the frozen references in `fixtures/`.
 - Git ignores `data/`, `local/`, `backups/`, and every SQLite file. `tools/check-no-data` fails the pre-commit hook and CI's first step if a tracked file is a SQLite database (by name or by its `SQLite format 3` header), sits under `data/` or `local/`, or is a backup. `tests/check_no_data.rs` tests it.
-- Commands that touch personal files report counts, never row contents (`convert` especially).
+- Commands that touch personal files report counts, never row contents.
 
 ## Stack
 
