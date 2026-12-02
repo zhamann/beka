@@ -1,91 +1,83 @@
 # Beka
 
-Beka is a self-hosted app that shows a household's current financial state: what each paycheck deposits, monthly spending by category, recurring payments, accounts and net worth, loans ranked by interest rate, and which credit card to use where. It doesn't plan or forecast; a separate AI agent answers questions using the data stored here. It must work well on phones, tablets, and desktops.
+Beka is a command-line tool, `beka`, that keeps a household's financial records in one local SQLite file: accounts, transactions by category, recurring payments, paystubs, and notes. It records what happened and computes views from it (monthly income and spending, recurring payments, what needs attention); it doesn't plan or forecast. AI agents are its main users: they find commands with `beka search`, read their fields with `beka schema`, and run them. People read its views as JSON through an agent, or as HTML pages from `beka render`.
 
-The app is built for any household that self-hosts it, so every optional detail (HSA, bonuses, employer match, …) stays optional.
+Every optional detail stays optional, since Beka is for any household.
+
+## Real data
+
+The repository is public. Real household data must never enter it, whether as a file, fixture, test, log, PR text, or commit message.
+
+- Never open, list, copy, or read a real database or seed: `data/`, `local/`, any `beka.db` outside a temporary directory, or the platform data folder (`~/Library/Application Support/beka` on macOS, `~/.local/share/beka` on Linux). Run the binary only with `--db` pointing into a temporary directory.
+- Fixtures and test databases come only from the made-up household in `sample/` and the frozen references in `fixtures/`.
+- Git ignores `data/`, `local/`, `backups/`, and every SQLite file. `tools/check-no-data` fails the pre-commit hook and CI's first step if a tracked file is a SQLite database (by name or by its `SQLite format 3` header), sits under `data/` or `local/`, or is a backup. `tests/check_no_data.rs` tests it.
+- Commands that touch personal files report counts, never row contents (`convert` especially).
 
 ## Stack
 
-- Astro 7 with server rendering (`@astrojs/node`, standalone) and React 19 islands for interactive UI.
-- shadcn/ui on Base UI, Tabler icons, Tailwind CSS 4.
-- Bun installs packages and runs scripts; Node runs the server.
+- Rust (2024 edition), one crate at the repo root. rusqlite with SQLite bundled; clap for parsing.
+- Hooks live in `.githooks` (enable them with `git config core.hooksPath .githooks`): pre-commit runs `tools/check-no-data` and `cargo fmt --check`; pre-push runs clippy and the tests.
 
 ## Commands
 
-- Scripts are the standard set: `dev`, `build`, `preview`, `verify`, `lint`, `format`, `typecheck`, `test`. Always use `bun run <script>`: bare `bun test` and `bun build` are Bun's own tools.
-- After a change, run `bun run verify` whole and read all of its output: not its parts, and not piped through `grep` or `tail`. It runs every check CI runs. `bun fmt` fixes formatting. Commits lint staged files; pushes run `verify` again.
-- `bun run lint` (Bun's canary in `tools/lint`, rules in `bunfig.toml`) is the only linter. Don't add another.
+- `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. After a change, run all three and read their whole output, not a `grep` or `tail` of it. CI runs the same, after `tools/check-no-data`.
+- Don't silence a lint. If one is wrong for Beka, say so in the pull request.
 
 ## Code
 
-- Follow what the lint rules say. Don't silence a rule. If one is wrong for this app, say so in the pull request.
-- No comments, apart from a single-line `// WARNING:` for a hazard someone will step on again. Make the code explain itself with names, types and small functions. Reasons go in the pull request. `bun lint` can't read `.astro` files, so keep their frontmatter to imports, props and one call: a page calls its view in `src/views/` (`dashboardView(db, Astro.url)`), which returns what the template shows, and a component's logic sits beside it (`flow-layout.ts`). Views take `on` (today) so tests don't depend on the clock.
-- Parse anything from outside or from storage (request bodies, MCP input, database rows, stored JSON, `sessionStorage`) with zod or a type guard instead of casting. Row schemas sit beside the queries in `src/server/`.
-- Read settings only through `readConfig()` in `src/server/config.ts`.
+- No comments, apart from a single-line `// WARNING:` for a hazard someone will step on again. Make the code explain itself with names, types, and small functions. Reasons go in the pull request.
+- Parse anything from outside or from storage (flags, CSV files, stored JSON, the old database) into checked values instead of trusting its shape.
+- Read settings (`--db`, `BEKA_DB`, the platform folder, the clock) only in `main`. Everything below takes the database path and `on` (today) as arguments.
 
 ## Tests
 
-- Use the real implementation: a real SQLite database, the app's own operations. Use spies only to observe.
-- Never read or write `process.env` in a test. Pass settings in instead: `handleRequest(config)` for the middleware, `chooseDataDir(dir)` for code that opens the shared database.
-- Put tests beside their subject as `name.test.ts`, and use `it.each` for tables of cases. View tests load the made-up household with `sampleHousehold()` from `src/views/household.test-utils.ts`.
+- Use the real implementation: a real SQLite database, in memory or in a temporary directory, driven through the app's own commands. Never read or write environment variables in a test.
+- Put unit tests beside their subject (`#[cfg(test)]` in the module, or `tests.rs` beside it). `tests/` holds the tests that run the built binary.
+- Build households with `src/household.rs`, which loads `sample/` the way a person would: members, accounts, categories, the transactions CSV, recurring payments, and paystubs. `src/fixtures.rs` checks the views against `fixtures/`.
 
-## UI conventions
+## Command design
 
-- Build UI from shadcn components. Add them with `bunx shadcn@latest add <name>`.
-- Never edit files in `src/components/ui/` or `src/hooks/use-mobile.ts`; they must stay updatable through the CLI, so lint and formatting skip them.
-- App components compose shadcn components. Their own classes are limited to layout, spacing, and text size; no hand-built controls, menus, dialogs, or one-off colors.
-- Theme changes belong in `src/styles/global.css` as tokens. Use theme tokens (`primary`, `muted-foreground`, …), never raw colors.
-- Every screen must work at phone, tablet, and desktop widths.
-- The look is Daylight: black ink on white sheets, with color kept for money. The chrome (page, sidebar, buttons, rules) is neutral; the only hues are the money streams (`income`, `recurring`, `spending`, `left-over`), each spending category's color (`category-1` to `category-8`, named in `CATEGORY_COLORS`; use `categoryFill`), and the parts of a whole in a `Strip` (`chart-1` to `chart-4` in drawing order, never 1 beside 4, which color-blind readers can't tell apart). Don't give a hue any other job. Cards and tables are flat sheets (`bg-card`, hairline border, no shadow). Headings and big figures use `font-heading` (Gabarito); everything else the default sans (Figtree).
-- Totals sit under a heavy rule (`ledger-total`), subtotals under a light one (`ledger-subtotal`). Pages under another page get a back link from their `breadcrumb`.
-- Show money with `formatMoney`, which writes negatives with a true minus sign. Money coming in (deposits, paychecks, income transactions) is `text-income`; money going out stays in the foreground color. Join details with commas, not middle dots.
-- Text that carries information is at least `text-sm`; keep `text-xs` for code and incidental detail.
-- The logo is `src/components/beka-mark.tsx`, mirrored in `public/favicon.svg`; keep them in sync.
-- Forms live in a `FormDialog` (`src/components/form-dialog.tsx`) built from the field helpers in `src/components/form-fields.tsx`; destructive actions go through `ConfirmDelete`.
-- In `.astro` files, shadcn's `render` prop doesn't work (Astro JSX isn't React). Put anything that needs it in a React component, like `LinkItem`.
+- Each command is defined once in Rust, with a summary written for an AI agent and keywords for search. That one definition produces its flags, its `schema` output, its `search` entry, and its `--help`. `src/registry.rs` lists them all.
+- Results go to stdout as JSON, and nothing else does. Errors go to stderr as one readable sentence, with exit code 1 (2 for a usage error). A mistyped command lists the closest matches.
+- Every write takes `--dry-run`, which runs it in a transaction, prints what would change, and rolls back. Deletes and `import undo` need `--force`.
+- Views take `--on YYYY-MM-DD` (default today) so results and tests don't depend on the clock; monthly views also take `--from` and `--to` months.
+- Money is stored as integer cents in columns named `*_cents`. JSON output shows dollars as numbers with two decimals, and flags take dollars. Dates are `YYYY-MM-DD` text.
 
 ## Data
 
-- SQLite through Node's built-in `node:sqlite`, stored at `$DATA_DIR/beka.db` (default `./data`).
-- Each domain has a module in `src/server/` that owns its reads and writes. The schema enforces the rules; modules translate violations into `BekaError`s with messages a person can read.
-- Every change runs in a transaction and calls `logChange` so it shows up in the activity log. `runAs("agent", …)` marks changes the agent makes.
-- Money is stored as integer cents. Dates are `YYYY-MM-DD` text.
-- Schema changes are new numbered files in `src/server/migrations/`, applied in order at startup. Never edit a shipped migration.
-- Mutations are operations in `src/actions/` (`op({ description, input, handler })`), validated with `astro/zod` and wrapped in `run`, which maps `BekaError`s to action errors. `src/actions/index.ts` turns each into an Astro Action for the app and lists them in `operations`, which the agent's MCP tools reuse, so every new operation needs a description written for an AI agent. After a successful mutation the client reloads, so pages always render from the database.
-- Tests use Vitest against an in-memory database (`openDatabase(":memory:")`), or a temporary folder through `chooseDataDir` when the code under test opens the shared database.
+- A column exists only if Beka computes with it. Anything only a person or an agent reads goes in the record's `details` text or in `notes`. `set` replaces `details`; `--append-details` adds a paragraph.
+- Tables are `STRICT` with foreign keys on, and the schema enforces the rules with `CHECK`, `UNIQUE`, and foreign keys. `src/constraint.rs` turns violations into sentences a person can read.
+- Triggers on every table fill `activity` with when, table, row id, action, and the row before and after as JSON, so every change is logged however it was made.
+- Schema changes are new numbered files in `migrations/`, applied in order whenever a command opens the database. Never edit a shipped migration.
+- The first write each day copies the database into `backups/` beside it with `VACUUM INTO`, keeping the newest 14.
 
-## Paycheck calculator
-
-- `src/lib/paycheck/` is a pure library (no database) that turns a job's settings into every paycheck of a year: federal withholding by the IRS percentage method for 2020-or-later Forms W-4, Social Security up to the wage base, Medicare with the additional 0.9%, state and local tax as a percent or flat amount, deductions with their tax treatment, and 401(k)/HSA limits with catch-up ages.
-- Figures by tax year live in `tax-years.ts`. Add each new year from Publication 15-T and the IRS limit notices, copying the tables verbatim; tests check withholding against hand-worked examples.
-- Paydays come from `schedule.ts`: weekend and Federal Reserve holiday paydays move to the previous (or next) business day.
-
-## Transactions
+## Transactions and imports
 
 - Amounts are cents with negative meaning money out. A category's type (`spending`, `income`, `excluded`) decides where its transactions count; `Uncategorized` is built in and counts as spending.
-- Uploads go through `previewImport` (nothing saved) and then `importTransactions`. Duplicates are rows already stored with the same account, date, amount, and description; repeats inside one file are kept.
-- `aiInstructions` (`src/server/import-instructions.ts`) builds the guide for the AI that prepares uploads from the current categories, accounts, and each merchant's category history.
+- `import <csv>` takes date, merchant, description, amount, category, and account columns; dates may be `YYYY-MM-DD` or `M/D/YYYY`. Any problem rejects the whole file and names every bad line. Duplicates are rows already stored with the same account, date, amount, and description; repeats inside one file are kept. `--dry-run` is the preview.
+- One file that spans several accounts makes one import per account, so `import undo` works per account.
+- `import guide` builds the instructions for the agent preparing a file from the current categories, accounts, and each merchant's category history.
 
 ## Recurring
 
-- A recurring payment is one merchant charging on a schedule. Linking a transaction to it (`transactions.recurring_id`) is what flags it; its category doesn't change. `not_recurring` records charges someone unflagged so they aren't linked again.
-- Imports call `linkRecurring` and then `suggestRecurring`, which saves `suggested` rows for people to confirm or dismiss. Detection takes every charge for bills that swing (one per period) and amount clusters otherwise, and passes `on` (today) so tests don't depend on the clock.
-- Card annual fees are kept in step by `syncCardFee` whenever a card is saved.
+- A recurring payment is one merchant charging on a schedule, with a status of `active`, `ended`, or `dismissed`. Linking a transaction to it is what flags it; its category doesn't change. Unlinking records `not_recurring`, so the charge isn't linked again.
+- Imports link charges to recurring payments, then print detection candidates. Detection never stores anything, and it skips charges covered by a payment in any status, so a dismissed payment stays quiet.
+- A card's annual fee is kept in step as a recurring payment whenever the card is saved.
 
-## Agent access
+## Income and paystubs
 
-- `/mcp` is a stateless MCP endpoint (JSON-RPC over HTTP POST) protected by agent keys from Settings; it skips the household password. Tools are in `src/server/agent/tools.ts`: read tools for computed views (overview, income, spending, recurring, debts, which card), a read-only `query_database` (run in its own process by `query.ts`, with an authorizer that allows only reads and a 5-second limit), `import_transactions_csv`, and every operation as a snake_case tool. Tools run inside `runAs("agent")`.
+- Income is the transactions in income categories, paycheck deposits among them.
+- A paystub explains a paycheck (gross pay, taxes, deductions, and net, with `lines` of kind `tax`, `pre_tax`, `post_tax`, or `employer`). It never adds to income: the deposit does.
 
-## Access
+## Render
 
-- Setting `BEKA_PASSWORD` makes every device sign in once (`src/middleware.ts`). The session cookie is derived from the password, so changing it signs everyone out.
-- Without a password, the middleware answers only at hosts `isTrustedHost` accepts (private names, IP addresses, and `BEKA_HOSTS`), so another site can't reach the app through DNS rebinding.
+`beka render <overview|spending|income|recurring> --out <file.html>` writes one self-contained page with inline SVG and embedded fonts, and needs no network. The look is Daylight: black ink on white sheets, with color kept for money. The chrome is neutral; the only hues are the money streams (income, recurring, spending, left over) and each spending category's color. Headings and big figures use Gabarito, everything else Figtree. Totals sit under a heavy rule, subtotals under a light one, and money coming in is green. Styles live in `assets/page.css`.
 
 ## Git and pull requests
 
 - All changes land through pull requests; never push to `main`.
-- Branch names: `<type>/<short-description>`, e.g. `feat/spending-page`.
+- Branch names: `<type>/<short-description>`, e.g. `feat/budget-view`.
 - PR titles and commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `build:`, `docs:`, `test:`, `refactor:`).
 - PRs are squash-merged once CI passes.
-- Each PR carries its own tests, and updates README when it changes what README documents.
-- Never commit real financial data. Personal seed files go in `local/`, which git ignores; `sample/` holds the made-up household for development and screenshots (POST `/dev/seed?file=sample/seed.json` to `bun run dev`).
+- Each PR carries its own tests and updates README when it changes what README documents.
+- Releases: set `version` in `Cargo.toml`, merge, then tag the merge commit `v<version>`. The release workflow builds the binaries and publishes them.

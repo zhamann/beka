@@ -1,8 +1,0 @@
-node_modules/
-coverage/
-package-lock.json
-yarn.lock
-src/components/ui/
-src/hooks/use-mobile.ts
-fixtures/*.json
-fixtures/*.sql

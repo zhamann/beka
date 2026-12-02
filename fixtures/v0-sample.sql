@@ -1,4 +1,4 @@
--- The made-up household from sample/ in the web app's schema, user_version 9. Regenerate with bun run fixtures.
+-- The made-up household from sample/ in the web app's schema, user_version 9. Frozen: see fixtures/README.md.
 PRAGMA user_version = 9;
 PRAGMA foreign_keys = OFF;
 BEGIN;

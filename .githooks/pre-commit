@@ -1,6 +1,4 @@
 #!/bin/sh
 set -e
 tools/check-no-data
-bun fmt --staged
-bunx --no-install astro sync >/dev/null
-bun run lint --staged
+cargo fmt --check

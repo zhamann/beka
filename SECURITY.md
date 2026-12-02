@@ -8,8 +8,18 @@ Report it privately through [GitHub's vulnerability reporting](https://github.co
 
 ## Supported versions
 
-Fixes go into the latest release. Upgrade with `docker compose pull && docker compose up -d`.
+Fixes go into the latest release. Upgrade by installing the newest binary.
 
-## How Beka is meant to be run
+## What Beka protects
 
-Beka is built for one household on a private network. See [Keeping it private](README.md#keeping-it-private) for what the password, host check, and agent keys protect. Reports about running it on the open internet without `BEKA_PASSWORD` or HTTPS are still useful, but that setup isn't supported.
+Beka is a local program and a local SQLite file. There's no server, password, or network endpoint, and it makes no network connections. Anyone who can run programs as you, or read your files, can read the database, so its protection is your computer's own: your account, disk encryption, and file permissions. The same goes for its `backups/` folder.
+
+Within that, these are in scope:
+
+- `beka sql` must stay read-only: a query must not be able to change the database, attach another file, or run past its time limit.
+- `beka convert` must never change the old database or the files beside it, and must never overwrite an existing file.
+- `beka render` must write a page that loads nothing from the network and that can't run script from the household's data (for example, a merchant name in an imported CSV).
+- Importing a crafted CSV must not do anything beyond adding transactions, or reach files other than the database.
+- Output must not reveal data the command wasn't asked for, and `convert` reports counts only.
+
+An agent that runs `beka` can read and change everything in the database; choose agents and model providers you trust with that.
