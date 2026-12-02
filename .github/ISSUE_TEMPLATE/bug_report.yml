@@ -9,16 +9,11 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what you saw instead.
+      description: The command you ran, what you expected, and what you saw instead.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version
-      description: The release or image tag you're running, like 1.0.0.
-  - type: dropdown
-    id: device
-    attributes:
-      label: Where
-      options: [Phone, Tablet, Desktop, Agent (MCP), Not a display issue]
+      description: What `beka --version` prints, like beka 0.3.0.

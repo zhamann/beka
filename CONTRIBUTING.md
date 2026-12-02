@@ -4,25 +4,35 @@ Thanks for helping with Beka. Bug reports, ideas, and pull requests are all welc
 
 ## Getting started
 
-Requires Node 26 and Bun.
+Requires a recent stable Rust (`rustup` installs it).
 
 ```sh
-bun install
-bun dev
-curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json'   # in another terminal: a made-up household to work with
+git config core.hooksPath .githooks   # once per clone: turns on the Git hooks
+cargo build
+cargo test
 ```
+
+To try commands by hand, keep the database in a temporary folder so you never touch your own:
+
+```sh
+db=$(mktemp -d)/beka.db
+cargo run -- --db "$db" init
+cargo run -- --db "$db" search "import transactions"
+```
+
+`src/household.rs` shows how the tests build the made-up household in `sample/`, if you want one to explore.
 
 ## Before opening a pull request
 
-- Read [AGENTS.md](AGENTS.md). It's written for AI coding agents, but it's also the project's conventions for everyone: the stack, UI rules, how data is stored, and how changes are made.
-- Run `bun run verify`, the checks CI runs. `bun install` turns on Git hooks that format and lint staged files on commit, and run `verify` on push.
+- Read [AGENTS.md](AGENTS.md). It's written for AI coding agents, but it's also the project's conventions for everyone: how commands are designed, how data is stored, and how changes are made.
+- Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`, the checks CI runs. With the hooks on, each commit runs `tools/check-no-data` and `cargo fmt --check`, and each push runs clippy and the tests.
 - Add tests with your change, and update the README when behavior changes.
 - Title the PR in [Conventional Commits](https://www.conventionalcommits.org) style (`feat:`, `fix:`, `docs:`, …). PRs are squash-merged, so the title becomes the commit message and the release notes entry.
 - Never include real financial data. Use made-up values, like the household in `sample/`. `tools/check-no-data` stops a commit, and fails CI, if it would add a SQLite database, a backup, or anything under `data/` or `local/`.
 
 ## Releasing
 
-1. Set `version` in `package.json` and merge that change.
+1. Set `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, and merge that change.
 2. Tag the merge commit `v<version>` and push the tag.
 
-The release workflow runs CI, publishes a multi-platform image to `ghcr.io/zhamann/beka`, and creates a GitHub release with generated notes.
+The release workflow checks the tag matches `Cargo.toml`, runs CI, builds `beka` for macOS (Apple silicon) and Linux (x86_64 and arm64), and creates a GitHub release with the archives, their SHA-256 sums, and generated notes.

@@ -1,133 +1,108 @@
 # Beka
 
-A self-hosted app that shows your household's current financial picture: what each paycheck deposits, what you spend by category each month, your recurring payments, accounts and net worth, loans ranked by interest rate, and which credit card earns the most where.
+Beka keeps a household's financial records in one file on your computer: accounts, transactions by category, recurring payments, paystubs, and notes. From them it works out what each month brought in, where it went, which bills repeat, and what needs attention.
 
-![Beka, your household's money as it stands today: the Dashboard's spending so far this month against a usual month on a MacBook Air, and where a typical month goes, from income to recurring payments, spending, and what's left over, on an iPhone](docs/screenshots/beka.png)
-
-Beka shows where things stand today; it doesn't plan or forecast. Its data is available to an AI agent so you can ask questions about your finances.
+It's a command-line tool built for AI agents. You ask your agent a question about your money ("what did we spend on groceries this year?", "which subscriptions went up?", "import this month's statements"), and the agent uses `beka` to look it up or record it. Beka records what happened; it doesn't plan or forecast. Reasoning about the future is the agent's job, working from the facts Beka keeps.
 
 The name is the beka of Exodus 38:26, half a shekel paid by "every one that went to be numbered": money for counting a household.
 
-## What it tracks
+![Beka's overview page for a made-up household: a typical month's income flowing into recurring payments, other spending, and what's left over, and each month's income beside what went out](docs/screenshots/overview.png)
 
-- **Dashboard**: your month at a glance. What you've spent so far this month, drawn day by day against a usual month, with how far under or over your usual pace you are; each category so far against its average, in the category's own color; anything that needs updating, like an old balance, a month of transactions not imported yet, or a recurring payment that may have ended; deposits and recurring charges in the next two weeks; where a typical month goes, drawn as a flow from each paycheck into income and out to recurring payments, spending (a 12-month average), and what's left over; and net worth from your latest balances. Step back to any earlier month to see how its spending compared with the months before it.
-- **Income**: each job's pay, pay schedule, Form W-4, state and local tax, deductions (401(k), HSA, insurance premiums, …), employer contributions, bonus, and deposit splits. Beka works out federal withholding, Social Security, and Medicare the way payroll does, so you see exactly what each paycheck deposits and where the rest of your gross goes, with a calendar of every deposit this year that checks each one against the deposits you've uploaded, matching each payer's deposit to its own transaction. Income outside payroll, like a pension or rent, is entered as the amount deposited.
-- **Transactions**: upload a CSV of already-categorized transactions (date, merchant, description, amount, category, account, notes). A preview flags problems and rows categorized differently than usual before anything is saved, transactions already imported are skipped, and any import can be undone. Something no upload will carry, like a cash purchase, can be added by hand. The Import page gives you instructions for the AI that prepares your uploads, including how you've categorized each merchant so far. Categories start from Rocket Money's list and are each counted as spending, income, or excluded (transfers, card payments, investing). Each spending category has a color that marks it on the Dashboard and Spending pages; manage categories and their colors in Settings → Categories.
-- **Spending**: what you spend in each category each month over the last 12 complete months (or any calendar year), with each category's monthly average and share, a chart of monthly totals, and this month so far shown apart. Recurring payments are left out so the numbers match the Dashboard; a toggle adds them back. Click any amount to see its transactions.
-- **Recurring**: payments that repeat, like subscriptions, utilities, insurance, and loan payments. Beka spots merchants charging on a steady schedule and asks once whether each is recurring; after that their charges are flagged automatically (they keep their categories). Bills that swing count at their yearly average, yearly payments count a twelfth a month, card annual fees are added for you, and Beka asks when an expected charge stops showing up. You can add payments your uploads won't show by hand.
-- **Accounts**: checking, savings, brokerage, retirement, HSA, and property like your home or vehicles. You enter balances by hand with the date they were true; every update is kept as history, and closed accounts can be archived. Each group shows its total, and together they add up to your net worth.
-- **Loans**: interest rate, minimum payment, and balance owed for each loan, ranked by interest rate (or smallest balance) so you know where extra cash should go, with each loan's monthly interest cost.
-- **Cards**: each card's rewards (cash back or points at the value you choose, bonus categories with caps and conditions, rotating quarterly categories), fees, and credits, with a "Which card?" guide showing the best card for each category. Cards that carry a balance join the loan ranking at their APR.
-- **Light and dark themes**: follow the device, or pick one in Settings → Appearance. Each device remembers its choice.
+## Install
 
-## Asking an AI agent
-
-Beka shows where things stand; for questions like "can we afford a house?", connect an AI agent. It reads and updates your data over [MCP](https://modelcontextprotocol.io):
-
-1. In Settings → Agent access, create a key. It's shown once.
-2. Point your agent at `https://<your-beka-address>/mcp` with the key as a Bearer token. For Claude Code:
-
-   ```sh
-   claude mcp add --transport http beka https://<your-beka-address>/mcp --header "Authorization: Bearer <key>"
-   ```
-
-The agent starts from an overview of your month and what's out of date, can run read-only SQL against the database, gets computed paychecks, spending, recurring payments, debts, and card picks, and can make the same changes you can in the app (record a balance, import transactions, recategorize, …). Its changes are marked "Agent" in Settings → Change log. The endpoint works whether or not a household password is set; the key is what protects it.
-
-## Backups
-
-Beka copies its database into `$DATA_DIR/backups` once a day and keeps 30 days of copies. Settings → Backups lists them and can back up now, download any backup, or restore one (or a file you upload). A restore first backs up the data it replaces, so you can switch back. A backup holds everything in Beka, so keep copies as private as the app itself. To keep backups off the server too, copy the backups folder somewhere else on a schedule.
-
-## Development
-
-Requires Node 26 and Bun.
+Download the archive for your system from the [latest release](https://github.com/zhamann/beka/releases/latest) (macOS on Apple silicon, Linux on x86_64 or arm64), check it against its `.sha256` file, and put `beka` somewhere on your `PATH`:
 
 ```sh
-bun install
-bun dev
+shasum -a 256 -c beka-v0.3.0-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf beka-v0.3.0-aarch64-apple-darwin.tar.gz
+mv beka-v0.3.0-aarch64-apple-darwin/beka /usr/local/bin/
 ```
 
-To fill a dev database with a sample household (two people, a year of transactions, income, accounts, loans, and cards), run this while `bun dev` is running:
+Or build it with Rust:
 
 ```sh
-curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json'           # into an empty database
-curl -X POST 'localhost:4321/dev/seed?file=sample/seed.json&replace=1' # start over
+cargo install --git https://github.com/zhamann/beka
 ```
 
-A seed is JSON that names people, accounts, and categories instead of numbering them; `src/server/seed.ts` defines its shape. Its `transactions` names a CSV file beside it. Put seeds with real data in `local/`, which git ignores.
-
-## Self-hosting
-
-Run the published image with Docker Compose:
-
-```bash
-curl -O https://raw.githubusercontent.com/zhamann/beka/main/docker-compose.yml
-docker compose up -d
-```
-
-Open http://localhost:4321. Images are built for `linux/amd64` and `linux/arm64`.
-
-Set `TZ` in `docker-compose.yml` to your time zone so "today" (paydays, this month, out-of-date reminders) matches your calendar.
-
-To use another port, change the host side of the mapping, e.g. `"8080:4321"`. To reach it only through a reverse proxy on the same machine, bind it to loopback with `"127.0.0.1:4321:4321"`.
-
-### Keeping it private
-
-Beka holds your financial details, so keep it on a private network (like Tailscale), set `BEKA_PASSWORD`, or both, and serve it over HTTPS if it's reachable from outside your home.
-
-- **Without a password**, Beka answers only at addresses that can't belong to another site: `localhost`, IP addresses, single-word names like `nas`, and names ending in `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, or `.ts.net`. This stops a web page you visit from pointing its own name at your server (DNS rebinding) and reading your data. To use another name, like `beka.example.com` on your home network, list it in `BEKA_HOSTS`.
-- **With a password**, each device signs in once and stays signed in for 400 days. Wrong passwords are checked one at a time, a second apart. To sign every device out, change the password.
-- **Agent keys** reach only `/mcp`. Each one can be revoked in Settings → Agent access.
-
-### Behind a reverse proxy
-
-Point the proxy at port 4321 and pass the original `Host` header and `X-Forwarded-Proto`, which Caddy does by default. With nginx:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:4321;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    client_max_body_size 200m; # restoring an uploaded backup
-}
-```
-
-Beka then sees the address people open it at, so restores and sign-in work and the sign-in cookie is only sent over HTTPS.
-
-### Without Docker
-
-Requires Node 26 and Bun.
+## Getting started
 
 ```sh
-bun install --frozen-lockfile
-bun run build
-HOST=0.0.0.0 DATA_DIR=/var/lib/beka node ./dist/server/entry.mjs
+beka init
 ```
 
-Run it under a service manager like systemd so it restarts with the machine.
+creates the database. Beka finds it in this order:
 
-### Data
+1. `--db <file>` on the command line,
+2. the `BEKA_DB` environment variable,
+3. the platform data folder: `~/Library/Application Support/beka/beka.db` on macOS, `~/.local/share/beka/beka.db` on Linux.
 
-The database and its daily backups live in `/data` inside the container, which Compose mounts from the `beka-data` volume, so they survive restarts, upgrades, and recreating the container. See [Backups](#backups) for restoring.
+The first change each day copies the database into a `backups/` folder beside it, keeping the last 14 days. To restore one, copy it over `beka.db`. A backup holds everything, so keep copies as private as the database, and copy the folder somewhere else if you want backups off the machine.
 
-### Upgrading
+### Moving from the web app
 
-```bash
-docker compose pull
-docker compose up -d
+Earlier versions of Beka were a self-hosted web app. Instead of `beka init`, convert its database (here into the macOS default location):
+
+```sh
+mkdir -p ~/Library/Application\ Support/beka
+beka convert /path/to/old/beka.db --to ~/Library/Application\ Support/beka/beka.db
 ```
 
-The new container uses the same volume and applies any database migrations when it starts. Each January's release adds that year's federal tax tables; until you upgrade, the Dashboard reminds you that paychecks use the previous year's.
+Convert reads the old file without changing it or the files beside it, and works from a private snapshot, so it's safe while the web app is still running. It refuses to overwrite anything at `--to`, and it builds the new database beside it and moves it into place only when every step has succeeded. Nothing you entered is lost: fields the CLI no longer tracks (balances, card rewards and credits, pay settings, other income, transaction notes) go into the matching record's `details` text or into notes. It prints counts per table, never your data. Add `--dry-run` to see the report without writing anything.
 
-## Configuration
+## Using it with an agent
 
-| Variable        | Default     | What it does                                                                                                      |
-| --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `DATA_DIR`      | `./data`    | Where the database and its backups are stored (`/data` in the image).                                             |
-| `TZ`            | system      | The time zone "today" is worked out in.                                                                           |
-| `HOST`          | `localhost` | The address the server listens on; `0.0.0.0` (the image's default) listens on every network.                      |
-| `PORT`          | `4321`      | The port the server listens on.                                                                                   |
-| `BEKA_PASSWORD` | unset       | A household password. When set, each device signs in once; leave it unset to rely on your network for privacy.    |
-| `BEKA_HOSTS`    | unset       | Other host names to answer at without a password, comma-separated. See [Keeping it private](#keeping-it-private). |
+Add one line to your agent's instructions (`AGENTS.md`, `CLAUDE.md`, or wherever it reads them):
+
+```md
+Use the `beka` CLI for household finances. Start with `beka search "<task>"`.
+```
+
+The agent works in three steps: search for a command, read its fields, run it. For example:
+
+```sh
+$ beka search "move a merchant's charges to another category"
+[{"command":"recategorize","summary":"Move transactions to another category in bulk: by ids, or every transaction from a merchant."}, …]
+
+$ beka schema recategorize
+{"command":"recategorize","fields":[{"name":"category","flag":"--category","type":"id or name","required":true,
+  "description":"The category to move them to, by id or name."}, …]}
+
+$ beka recategorize --merchant Costco --category Groceries --dry-run
+{"changes":[{"action":"update","table":"transactions","before":{…},"after":{…}}, …]}
+```
+
+Every result is JSON on stdout. Errors are one sentence on stderr. Every change accepts `--dry-run` to preview it, and deletes need `--force`. Money is shown in dollars and dates are `YYYY-MM-DD`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `search "<task>"` | Find the commands for a task, best match first. |
+| `schema <command>` | A command's fields: name, type, whether it's required, and what it means. |
+| `init` | Create the database, or bring it up to date. |
+| `overview` | Each month's income, recurring payments, other spending, and what was left over. |
+| `spending` | Spending by month and category, with the part that went to recurring payments and each category's average. |
+| `income` | Income by month and merchant, with that month's paystubs alongside to explain the paychecks. |
+| `recurring` | Bills and subscriptions with their last and next charge and whether one is overdue. `recurring detect`, `add`, `set-status`, `link`, and `unlink` manage them. |
+| `status` | What needs attention: transactions not imported lately, uncategorized ones, overdue recurring payments. |
+| `import <csv>` | Import categorized transactions, skipping rows already stored. `import guide` prints instructions for the agent preparing the file; `import list` and `import undo` review and reverse imports. |
+| `recategorize` | Move transactions to another category, by id or by merchant. |
+| `members`, `accounts`, `categories`, `jobs`, `paystubs`, `transactions`, `notes` | `add`, `set`, `rm`, `list`, and `get` for each kind of record; `notes search` finds notes. |
+| `sql "<query>"` | Run a read-only SQL query. |
+| `render <view> --out <file.html>` | Draw a view as a page for a person to read. |
+| `convert <old.db> --to <new.db>` | Convert the web app's database. |
+
+Views take `--on YYYY-MM-DD` to see things as of another day, and the monthly ones take `--from` and `--to` months. `beka <command> --help` explains any of them.
+
+## Pages for people
+
+`beka render overview --out overview.html` (or `spending`, `income`, `recurring`) writes a single HTML file with charts that opens in any browser, offline. It follows your system's light or dark setting.
+
+![Beka's spending page for a made-up household: a typical month split by category, and each category's monthly average](docs/screenshots/spending.png)
+
+## Privacy
+
+Beka is one SQLite file on your machine and a program that reads and writes it. It never connects to the network. What leaves your computer is whatever your agent sends to its model provider, so choose an agent you trust with your finances.
 
 ## License
 

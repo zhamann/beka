@@ -5,4 +5,4 @@ while read -r _ local_sha _; do
 done
 [ -n "$pushes_commits" ] || exit 0
 
-bun ci && bun run check:lockfile && bun run verify
+cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
