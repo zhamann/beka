@@ -11,28 +11,19 @@ use crate::on::{self, Months};
 
 #[derive(Clone, Copy, Default)]
 struct Flow {
-    paystubs: i64,
-    deposits: i64,
+    income: i64,
     recurring: i64,
     spending: i64,
 }
 
 impl Flow {
-    fn income(self) -> i64 {
-        self.paystubs + self.deposits
-    }
-
     fn left_over(self) -> i64 {
-        self.income() - self.recurring - self.spending
+        self.income - self.recurring - self.spending
     }
 
     fn shown(self) -> Value {
         json!({
-            "income": {
-                "total": dollars(self.income()),
-                "paystubs": dollars(self.paystubs),
-                "transactions": dollars(self.deposits),
-            },
+            "income": dollars(self.income),
             "recurring": dollars(self.recurring),
             "spending": dollars(self.spending),
             "left_over": dollars(self.left_over()),
@@ -41,10 +32,7 @@ impl Flow {
 }
 
 const FLOWS: &str = "
-  SELECT substr(p.date, 1, 7), sum(p.net_cents), 0, 0, 0 FROM paystubs p
-    WHERE p.date BETWEEN ?1 AND ?2 GROUP BY 1
-  UNION ALL
-  SELECT substr(t.date, 1, 7), 0,
+  SELECT substr(t.date, 1, 7),
     sum(CASE WHEN c.type = 'income' THEN t.amount_cents ELSE 0 END),
     -sum(CASE WHEN c.type = 'spending' AND t.recurring_id IS NOT NULL THEN t.amount_cents ELSE 0 END),
     -sum(CASE WHEN c.type = 'spending' AND t.recurring_id IS NULL THEN t.amount_cents ELSE 0 END)
@@ -52,9 +40,8 @@ const FLOWS: &str = "
     WHERE t.date BETWEEN ?1 AND ?2 GROUP BY 1";
 
 fn flows(conn: &Connection, months: &Months) -> Result<HashMap<String, Flow>> {
-    let mut found: HashMap<String, Flow> = HashMap::new();
     let (Some(first), Some(last)) = (months.shown.first(), months.shown.last()) else {
-        return Ok(found);
+        return Ok(HashMap::new());
     };
     let mut statement = conn.prepare(FLOWS)?;
     let rows = statement.query_map(
@@ -63,23 +50,14 @@ fn flows(conn: &Connection, months: &Months) -> Result<HashMap<String, Flow>> {
             Ok((
                 row.get::<_, String>(0)?,
                 Flow {
-                    paystubs: row.get(1)?,
-                    deposits: row.get(2)?,
-                    recurring: row.get(3)?,
-                    spending: row.get(4)?,
+                    income: row.get(1)?,
+                    recurring: row.get(2)?,
+                    spending: row.get(3)?,
                 },
             ))
         },
     )?;
-    for row in rows {
-        let (month, flow) = row?;
-        let entry = found.entry(month).or_default();
-        entry.paystubs += flow.paystubs;
-        entry.deposits += flow.deposits;
-        entry.recurring += flow.recurring;
-        entry.spending += flow.spending;
-    }
-    Ok(found)
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn average(flows: &HashMap<String, Flow>, complete: &[Month]) -> Flow {
@@ -92,8 +70,7 @@ fn average(flows: &HashMap<String, Flow>, complete: &[Month]) -> Flow {
         share(total, count)
     };
     Flow {
-        paystubs: sum(|flow| flow.paystubs),
-        deposits: sum(|flow| flow.deposits),
+        income: sum(|flow| flow.income),
         recurring: sum(|flow| flow.recurring),
         spending: sum(|flow| flow.spending),
     }

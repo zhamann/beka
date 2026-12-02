@@ -11,7 +11,7 @@ struct Range {
     to: String,
 }
 
-fn paystubs(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<Value>)> {
+fn paystubs(conn: &Connection, range: &Range, month: &str) -> Result<Vec<Value>> {
     let mut jobs = conn.prepare(
         "SELECT j.id, j.employer, m.name, count(*), sum(p.gross_cents), sum(p.net_cents)
          FROM paystubs p JOIN jobs j ON j.id = p.job_id JOIN members m ON m.id = j.member_id
@@ -37,8 +37,7 @@ fn paystubs(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<V
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let net_total = found.iter().map(|job| job.5).sum();
-    let shown = found
+    found
         .into_iter()
         .map(|(id, employer, member, count, gross, net)| {
             let totaled = lines
@@ -59,11 +58,10 @@ fn paystubs(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<V
                 "lines": totaled,
             }))
         })
-        .collect::<Result<_>>()?;
-    Ok((net_total, shown))
+        .collect()
 }
 
-fn deposits(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<Value>)> {
+fn sources(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<Value>)> {
     let mut statement = conn.prepare(
         "SELECT min(t.merchant), c.name, count(*), sum(t.amount_cents)
          FROM transactions t JOIN categories c ON c.id = t.category_id
@@ -110,13 +108,12 @@ pub fn income(conn: &Connection, input: &Input) -> Result<Value> {
         .iter()
         .map(|month| {
             let month = month.to_string();
-            let (net, paid) = paystubs(conn, &range, &month)?;
-            let (deposited, sources) = deposits(conn, &range, &month)?;
+            let (total, sources) = sources(conn, &range, &month)?;
             Ok(json!({
                 "month": month,
-                "total": dollars(net + deposited),
-                "paystubs": paid,
-                "transactions": { "total": dollars(deposited), "sources": sources },
+                "total": dollars(total),
+                "sources": sources,
+                "paystubs": paystubs(conn, &range, &month)?,
             }))
         })
         .collect::<Result<Vec<_>>>()?;
