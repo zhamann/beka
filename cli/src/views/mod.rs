@@ -16,7 +16,7 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "overview",
-                "Each month's income (paystub net pay plus income transactions), recurring payments, other spending and what was left over, with the average over complete months.",
+                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months.",
                 Handler::Read(Box::new(overview::overview)),
             )
             .keywords(&[
@@ -43,7 +43,7 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "income",
-                "Income by month: paystubs by job with their lines totaled by name, and income transactions by merchant.",
+                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total.",
                 Handler::Read(Box::new(income::income)),
             )
             .keywords(&[
@@ -91,6 +91,7 @@ mod tests {
                 "2026-04-05,Netflix,NETFLIX.COM,-15.49,Uncategorized,Checking",
                 "2026-04-12,Market,MARKET,-80.00,Uncategorized,Checking",
                 "2026-04-15,Side Gig,PAYMENT,250.00,Salary,Checking",
+                "2026-04-30,Acme,PAYROLL,2200.00,Salary,Checking",
                 "2026-04-20,Savings,TRANSFER,-500.00,Transfers,Checking",
             ],
             ON,
@@ -140,13 +141,36 @@ mod tests {
             *month(&shown, "2026-04"),
             parsed(
                 r#"{"month": "2026-04", "complete": true,
-                    "income": {"total": 2450.00, "paystubs": 2200.00, "transactions": 250.00},
+                    "income": 2450.00,
                     "recurring": 15.49, "spending": 80.00, "left_over": 2354.51}"#
             )
         );
         assert_eq!(month(&shown, "2026-05")["complete"], false);
         assert_eq!(shown["average"]["months"], 2);
         assert_eq!(shown["average"]["spending"], parsed("40.00"));
+    }
+
+    #[test]
+    fn overview_never_adds_paystubs_to_income() {
+        let household = household();
+        household.run(&[
+            "paystubs",
+            "add",
+            "--job",
+            "Acme",
+            "--date",
+            "2026-04-15",
+            "--gross",
+            "1000",
+            "--net",
+            "800",
+            "--lines",
+            "[]",
+        ]);
+        let shown = household.run(&[
+            "overview", "--from", "2026-04", "--to", "2026-04", "--on", ON,
+        ]);
+        assert_eq!(month(&shown, "2026-04")["income"], parsed("2450.00"));
     }
 
     #[test]
@@ -167,7 +191,13 @@ mod tests {
                     {"name": "401(k)", "kind": "pre_tax", "amount": 200.00}]"#
             )
         );
-        assert_eq!(april["transactions"]["sources"][0]["merchant"], "Side Gig");
+        assert_eq!(
+            april["sources"],
+            parsed(
+                r#"[{"merchant": "Acme", "category": "Salary", "transactions": 1, "amount": 2200.00},
+                    {"merchant": "Side Gig", "category": "Salary", "transactions": 1, "amount": 250.00}]"#
+            )
+        );
     }
 
     #[test]

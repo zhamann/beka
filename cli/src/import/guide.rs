@@ -14,12 +14,11 @@ const COLUMN_RULES: [&str; 6] = [
     "Exactly one of the account names below, for the account the transaction is on.",
 ];
 
-const RULES: [&str; 8] = [
+const RULES: [&str; 7] = [
     "The first row names the columns. Quote any value that contains a comma.",
     "One purchase can be split across categories as several rows with the same date, merchant and description.",
     "Moving money between the household's own accounts gets an excluded category (like Internal Transfers) on both sides.",
     "Paying a credit card gets an excluded category (like Credit Card Payment) on both the bank account and the card.",
-    "When a job's paystubs are recorded in Beka, give its paycheck deposits an excluded category, since overview already counts the paystub's net pay as income.",
     "If you can't tell what a transaction was for, use Uncategorized rather than guessing.",
     "Follow the history below: use the category a merchant usually gets. When a merchant's latest category differs from its most common one, the household changed its mind; use the latest.",
     "Rows already stored with the same account, date, amount and description are skipped, so overlapping exports are safe. Run beka import <csv> --dry-run first to see what would happen.",
