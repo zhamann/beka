@@ -1,0 +1,95 @@
+{
+  "on": "2026-11-06",
+  "before_any_recurring": [
+    {
+      "merchant": "City Power & Light",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 17500,
+      "last_date": "2026-11-09",
+      "count": 14
+    },
+    {
+      "merchant": "Fiberlink Internet",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 7000,
+      "last_date": "2026-10-18",
+      "count": 13
+    },
+    {
+      "merchant": "Lakeview Mortgage",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 164518,
+      "last_date": "2026-11-01",
+      "count": 14
+    },
+    {
+      "merchant": "Metro Water",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 4869,
+      "last_date": "2026-10-14",
+      "count": 13
+    },
+    {
+      "merchant": "Nelnet",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 26540,
+      "last_date": "2026-10-12",
+      "count": 13
+    },
+    {
+      "merchant": "Netflix",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 1549,
+      "last_date": "2026-11-07",
+      "count": 14
+    },
+    {
+      "merchant": "Northside Credit Union",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 41200,
+      "last_date": "2026-11-03",
+      "count": 14
+    },
+    {
+      "merchant": "Planet Fitness",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 2499,
+      "last_date": "2026-11-02",
+      "count": 14
+    },
+    {
+      "merchant": "Spotify",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 1199,
+      "last_date": "2026-10-22",
+      "count": 13
+    },
+    {
+      "merchant": "State Farm",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 16830,
+      "last_date": "2026-10-20",
+      "count": 13
+    }
+  ],
+  "sample_household": [
+    {
+      "merchant": "Spotify",
+      "frequency": "monthly",
+      "match_mode": "any",
+      "reference_amount_cents": 1199,
+      "last_date": "2026-10-22",
+      "count": 13
+    }
+  ]
+}
