@@ -24,7 +24,7 @@
     "@astrojs/node": "^11.1.14",
     "@astrojs/react": "^7.1.9",
     "@base-ui/react": "^1.9.0",
-    "@tabler/icons-react": "^3.53.0",
+    "@tabler/icons-react": "^3.54.0",
     "astro": "^7.4.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
