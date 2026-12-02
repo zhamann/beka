@@ -11,7 +11,23 @@ use crate::constraint;
 use crate::error::{Error, Result};
 use crate::{activity, backup, db, registry, suggest};
 
-const ABOUT: &str = "Beka keeps a household's financial records. Find a command with `beka search \"<task>\"`, read its fields with `beka schema <command>`, then run it. Results are JSON on stdout; errors are one sentence on stderr.";
+const ABOUT: &str = "Beka keeps a household's financial records. Create the database once with `beka init`. Find a command with `beka search \"<task>\"`, read its fields with `beka schema <command>`, then run it. Results are JSON on stdout; errors are one sentence on stderr.";
+
+#[derive(Clone, Copy)]
+pub enum Layout {
+    Pretty,
+    Compact,
+}
+
+impl Layout {
+    fn write(self, value: &Value) -> String {
+        match self {
+            Self::Pretty => serde_json::to_string_pretty(value),
+            Self::Compact => serde_json::to_string(value),
+        }
+        .unwrap_or_default()
+    }
+}
 
 pub struct Outcome {
     pub stdout: String,
@@ -20,12 +36,9 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    fn printed(value: &Value) -> Self {
+    fn printed(value: &Value, layout: Layout) -> Self {
         Self {
-            stdout: format!(
-                "{}\n",
-                serde_json::to_string_pretty(value).unwrap_or_default()
-            ),
+            stdout: format!("{}\n", layout.write(value)),
             stderr: String::new(),
             code: 0,
         }
@@ -40,7 +53,7 @@ impl Outcome {
     }
 }
 
-pub fn run<I, T>(args: I, locate: impl FnOnce() -> Result<PathBuf>) -> Outcome
+pub fn run<I, T>(args: I, layout: Layout, locate: impl FnOnce() -> Result<PathBuf>) -> Outcome
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString>,
@@ -59,7 +72,7 @@ where
     let input = command.input(leaf);
     let path = move || given.map(Ok).unwrap_or_else(locate);
     match execute(&commands, command, &input, path) {
-        Ok(value) => Outcome::printed(&value),
+        Ok(value) => Outcome::printed(&value, layout),
         Err(error) => Outcome::failed(&error),
     }
 }
@@ -213,7 +226,16 @@ mod tests {
             db.display().to_string(),
         ];
         full.extend(args.iter().map(|arg| arg.to_string()));
-        run(full, || unreachable!("tests always pass --db"))
+        run(full, Layout::Compact, || {
+            unreachable!("tests always pass --db")
+        })
+    }
+
+    fn household() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("beka.db");
+        assert_eq!(json(&beka(&db, &["init"]))["created"], true);
+        (dir, db)
     }
 
     fn json(outcome: &Outcome) -> Value {
@@ -223,8 +245,7 @@ mod tests {
 
     #[test]
     fn dry_runs_show_the_changes_then_undo_them() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("beka.db");
+        let (dir, db) = household();
         let shown = json(&beka(
             &db,
             &["members", "add", "--name", "Sam", "--dry-run"],
@@ -243,8 +264,7 @@ mod tests {
 
     #[test]
     fn deletes_need_force() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("beka.db");
+        let (_dir, db) = household();
         json(&beka(&db, &["members", "add", "--name", "Sam"]));
         let outcome = beka(&db, &["members", "rm", "Sam"]);
         assert_eq!(outcome.code, 2);
@@ -253,13 +273,17 @@ mod tests {
 
     #[test]
     fn catalog_commands_never_touch_a_database() {
-        let found = json(&run(["beka", "search", "add", "a", "note"], || {
-            unreachable!("search needs no database")
-        }));
+        let found = json(&run(
+            ["beka", "search", "add", "a", "note"],
+            Layout::Compact,
+            || unreachable!("search needs no database"),
+        ));
         assert_eq!(found[0]["command"], "notes add");
-        let schema = json(&run(["beka", "schema", "notes", "add"], || {
-            unreachable!("schema needs no database")
-        }));
+        let schema = json(&run(
+            ["beka", "schema", "notes", "add"],
+            Layout::Compact,
+            || unreachable!("schema needs no database"),
+        ));
         assert_eq!(schema["command"], "notes add");
     }
 
@@ -291,8 +315,49 @@ mod tests {
     }
 
     #[test]
+    fn only_init_creates_a_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("typo.db");
+        let missing = format!(
+            "No Beka database at {}. Run `beka init` to create one.\n",
+            db.display()
+        );
+        for args in [
+            &["members", "list"][..],
+            &["members", "add", "--name", "Sam"],
+            &["members", "add", "--name", "Sam", "--dry-run"],
+            &["sql", "SELECT 1"],
+            &["notes", "search", "insurance"],
+        ] {
+            let outcome = beka(&db, args);
+            assert_eq!(
+                (outcome.code, outcome.stderr),
+                (1, missing.clone()),
+                "{args:?}"
+            );
+            assert!(outcome.stdout.is_empty());
+        }
+        assert!(!db.exists());
+        assert!(!dir.path().join("backups").exists());
+    }
+
+    #[test]
+    fn prints_compact_or_pretty_json() {
+        let (_dir, db) = household();
+        let args = ["beka", "--db", db.to_str().unwrap(), "categories", "list"];
+        let compact = run(args, Layout::Compact, || unreachable!()).stdout;
+        let pretty = run(args, Layout::Pretty, || unreachable!()).stdout;
+        assert_eq!(compact.lines().count(), 1);
+        assert!(pretty.lines().count() > 1);
+        assert_eq!(
+            serde_json::from_str::<Value>(&compact).unwrap(),
+            serde_json::from_str::<Value>(&pretty).unwrap()
+        );
+    }
+
+    #[test]
     fn help_goes_to_stdout() {
-        let outcome = run(["beka", "--help"], || unreachable!());
+        let outcome = run(["beka", "--help"], Layout::Compact, || unreachable!());
         assert_eq!(outcome.code, 0);
         assert!(outcome.stdout.contains("beka search"));
     }

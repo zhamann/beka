@@ -1,9 +1,14 @@
 use crate::command::Command;
 use crate::records::{self, tables};
-use crate::{notes, schema, search, sql};
+use crate::{init, notes, schema, search, sql};
 
 pub fn commands() -> Vec<Command> {
-    let mut all = vec![search::command(), schema::command(), sql::command()];
+    let mut all = vec![
+        search::command(),
+        schema::command(),
+        init::command(),
+        sql::command(),
+    ];
     for table in tables::ALL {
         all.extend(records::commands(table));
         if table.name == tables::NOTES.name {

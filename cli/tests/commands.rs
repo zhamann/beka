@@ -13,6 +13,33 @@ fn beka(db: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn needs_init_before_anything_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("beka.db");
+    let (code, message) = stderr(&beka(&db, &["members", "list"]));
+    assert_eq!(code, 1);
+    assert_eq!(
+        message,
+        format!(
+            "No Beka database at {}. Run `beka init` to create one.",
+            db.display()
+        )
+    );
+    assert!(!db.exists());
+
+    let created = beka(&db, &["init"]);
+    assert_eq!(
+        created.stdout.iter().filter(|byte| **byte == b'\n').count(),
+        1
+    );
+    assert_eq!(stdout(&created)["created"], true);
+    assert_eq!(
+        stdout(&beka(&db, &["members", "list"])),
+        Value::Array(Vec::new())
+    );
+}
+
 fn stdout(output: &Output) -> Value {
     assert!(
         output.status.success(),
@@ -37,6 +64,7 @@ fn stderr(output: &Output) -> (i32, String) {
 fn records_a_household_through_the_binary() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("beka.db");
+    stdout(&beka(&db, &["init"]));
 
     stdout(&beka(&db, &["members", "add", "--name", "Sam"]));
     let card = stdout(&beka(
@@ -99,6 +127,7 @@ fn records_a_household_through_the_binary() {
 fn reports_failures_on_stderr_with_exit_codes() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("beka.db");
+    stdout(&beka(&db, &["init"]));
     stdout(&beka(&db, &["members", "add", "--name", "Sam"]));
 
     assert_eq!(

@@ -106,7 +106,7 @@ mod tests {
     fn database() -> (TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("beka.db");
-        db::open(&path)
+        db::create(&path)
             .unwrap()
             .execute_batch("INSERT INTO members (name) VALUES ('Sam'), ('Alex');")
             .unwrap();

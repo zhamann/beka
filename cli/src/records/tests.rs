@@ -1,7 +1,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
-use crate::cli::{Outcome, run};
+use crate::cli::{Layout, Outcome, run};
 
 struct Household {
     dir: TempDir,
@@ -9,9 +9,11 @@ struct Household {
 
 impl Household {
     fn new() -> Self {
-        Self {
+        let home = Self {
             dir: tempfile::tempdir().unwrap(),
-        }
+        };
+        home.beka(&["init"]);
+        home
     }
 
     fn try_run(&self, args: &[&str]) -> Outcome {
@@ -22,7 +24,9 @@ impl Household {
             db.display().to_string(),
         ];
         full.extend(args.iter().map(|arg| arg.to_string()));
-        run(full, || unreachable!("tests always pass --db"))
+        run(full, Layout::Compact, || {
+            unreachable!("tests always pass --db")
+        })
     }
 
     fn beka(&self, args: &[&str]) -> Value {

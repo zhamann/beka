@@ -75,7 +75,7 @@ mod tests {
     fn copies_once_a_day_and_prunes_old_copies() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("beka.db");
-        let conn = db::open(&path).unwrap();
+        let conn = db::create(&path).unwrap();
         conn.execute_batch("INSERT INTO members (name) VALUES ('Sam');")
             .unwrap();
 

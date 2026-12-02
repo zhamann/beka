@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001-schema.sql")];
 
-pub fn open(path: &Path) -> Result<Connection> {
+pub fn create(path: &Path) -> Result<Connection> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -20,17 +20,30 @@ pub fn open(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+pub fn open(path: &Path) -> Result<Connection> {
+    let mut conn = existing(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    migrate(&mut conn)?;
+    Ok(conn)
+}
+
 pub fn open_read_only(path: &Path) -> Result<Connection> {
+    existing(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+}
+
+fn existing(path: &Path, flags: OpenFlags) -> Result<Connection> {
     if !path.is_file() {
         return Err(Error::failed(format!(
-            "There's no database at {}.",
+            "No Beka database at {}. Run `beka init` to create one.",
             path.display()
         )));
     }
-    let conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    let conn = Connection::open_with_flags(path, flags)?;
     configure(&conn)?;
     Ok(conn)
 }
@@ -94,6 +107,23 @@ mod tests {
             )
             .unwrap();
         assert_eq!(uncategorized, 1);
+    }
+
+    #[test]
+    fn only_create_makes_a_new_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("typo").join("beka.db");
+        let missing = format!(
+            "No Beka database at {}. Run `beka init` to create one.",
+            path.display()
+        );
+        assert_eq!(open(&path).unwrap_err(), Error::failed(missing.clone()));
+        assert_eq!(open_read_only(&path).unwrap_err(), Error::failed(missing));
+        assert!(!path.parent().unwrap().exists());
+
+        create(&path).unwrap();
+        assert!(open(&path).is_ok());
+        assert!(open_read_only(&path).is_ok());
     }
 
     #[test]

@@ -6,6 +6,7 @@ mod command;
 mod constraint;
 mod db;
 mod error;
+mod init;
 mod lines;
 mod money;
 mod notes;
@@ -17,5 +18,5 @@ mod search;
 mod sql;
 mod suggest;
 
-pub use cli::{Outcome, run};
+pub use cli::{Layout, Outcome, run};
 pub use error::Error;

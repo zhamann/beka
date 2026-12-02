@@ -127,6 +127,8 @@ mod tests {
             ("show all transactions", "transactions list"),
             ("search my notes about insurance", "notes search"),
             ("run a sql query", "sql"),
+            ("create a new database", "init"),
+            ("initialize the database", "init"),
             ("add a household member", "members add"),
             ("what fields does a command take", "schema"),
         ];
