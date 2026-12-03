@@ -47,6 +47,15 @@ pub fn search(conn: &Connection, text: &str) -> Result<Value> {
     Ok(Value::Array(notes))
 }
 
+pub fn all(conn: &Connection) -> Result<Value> {
+    let mut statement = conn.prepare("SELECT * FROM notes ORDER BY updated DESC, id DESC")?;
+    let notes = statement
+        .query_map([], present::raw_row)?
+        .map(|row| row.map(present::record))
+        .collect::<rusqlite::Result<Vec<Value>>>()?;
+    Ok(Value::Array(notes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

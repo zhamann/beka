@@ -3,8 +3,22 @@ pub mod overview;
 pub mod spending;
 mod status;
 
-use crate::command::{Command, Field, Handler, Kind};
-use crate::on;
+use rusqlite::Connection;
+use serde_json::Value;
+
+use crate::command::{Command, Field, Handler, Input, Kind};
+use crate::error::Result;
+use crate::{notes, on};
+
+type View = fn(&Connection, &Input) -> Result<Value>;
+
+fn with_notes(view: View) -> Handler {
+    Handler::Read(Box::new(move |conn, input| {
+        let mut shown = view(conn, input)?;
+        shown["notes"] = notes::all(conn)?;
+        Ok(shown)
+    }))
+}
 
 pub fn monthly(command: Command) -> Command {
     let [from, to] = on::month_fields();
@@ -16,8 +30,8 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "overview",
-                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months. To show it to a person, draw it with `beka render overview`.",
-                Handler::Read(Box::new(overview::overview)),
+                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months. Every note comes along, since notes hold what the records don't show yet. To show it to a person, draw it with `beka render overview`.",
+                with_notes(overview::overview),
             )
             .keywords(&[
                 "summary", "cash", "flow", "left", "over", "saved", "save", "month", "budget",
@@ -27,8 +41,8 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "spending",
-                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months. To show it to a person, draw it with `beka render spending`.",
-                Handler::Read(Box::new(spending::spending)),
+                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months, with every note. To show it to a person, draw it with `beka render spending`.",
+                with_notes(spending::spending),
             )
             .keywords(&[
                 "spend", "spent", "category", "categories", "groceries", "dining", "month",
@@ -43,8 +57,8 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "income",
-                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total. To show it to a person, draw it with `beka render income`.",
-                Handler::Read(Box::new(income::income)),
+                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total. Every note comes along too. To show it to a person, draw it with `beka render income`.",
+                with_notes(income::income),
             )
             .keywords(&[
                 "paycheck", "paystub", "salary", "earned", "wages", "deposits", "pay", "taxes",
@@ -53,8 +67,8 @@ pub fn commands() -> Vec<Command> {
         ),
         Command::new(
             "status",
-            "What needs attention: transactions not imported lately, uncategorized transactions and recurring payments that are overdue.",
-            Handler::Read(Box::new(status::status)),
+            "What needs attention: transactions not imported lately, uncategorized transactions and recurring payments that are overdue, and every note.",
+            with_notes(status::status),
         )
         .keywords(&[
             "reminders", "stale", "attention", "todo", "overdue", "missing", "fresh", "check",
@@ -132,6 +146,31 @@ mod tests {
             .iter()
             .find(|shown| shown["month"] == month)
             .unwrap()
+    }
+
+    #[test]
+    fn views_carry_every_note() {
+        let household = household();
+        for view in ["overview", "spending", "income", "status"] {
+            assert_eq!(
+                household.run(&[view, "--on", ON])["notes"],
+                json!([]),
+                "{view}"
+            );
+        }
+        household.run(&[
+            "notes",
+            "add",
+            "--topic",
+            "Partner's pay",
+            "--text",
+            "Deposits go to an account not imported yet.",
+        ]);
+        for view in ["overview", "spending", "income", "status"] {
+            let notes = &household.run(&[view, "--on", ON])["notes"];
+            assert_eq!(notes[0]["topic"], "Partner's pay", "{view}");
+            assert_eq!(notes.as_array().unwrap().len(), 1, "{view}");
+        }
     }
 
     #[test]

@@ -62,6 +62,8 @@ $ beka recategorize --merchant Costco --category Groceries --dry-run
 
 Every result is JSON on stdout. Errors are one sentence on stderr. Every change accepts `--dry-run` to preview it, and deletes need `--force`. Money is shown in dollars and dates are `YYYY-MM-DD`.
 
+Notes carry what the records don't show yet, so you don't have to tell each new agent again. Tell an agent "my partner's paychecks go to an account that isn't in Beka yet" or "we start a monthly donation in March", and it saves a note. `overview`, `spending`, `income`, and `status` include every note in their results, so the next agent sees it.
+
 ## Commands
 
 | Command | What it does |
