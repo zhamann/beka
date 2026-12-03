@@ -38,13 +38,19 @@ fn run(commands: &[Command], input: &Input) -> Result<Value> {
 
 pub fn rank<'a>(commands: &'a [Command], task: &str) -> Vec<&'a Command> {
     let tokens = words(task);
-    let mut scored: Vec<(usize, usize, &Command)> = commands
+    let documents: Vec<Vec<(String, usize)>> = commands.iter().map(terms).collect();
+    let rarity: Vec<f64> = tokens
         .iter()
-        .enumerate()
-        .map(|(order, command)| (score(command, &tokens), order, command))
-        .filter(|(score, _, _)| *score > 0)
+        .map(|token| rarity(&documents, token))
         .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut scored: Vec<(f64, usize, &Command)> = documents
+        .iter()
+        .zip(commands)
+        .enumerate()
+        .map(|(order, (document, command))| (score(document, &tokens, &rarity), order, command))
+        .filter(|(score, _, _)| *score > 0.0)
+        .collect();
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     scored
         .into_iter()
         .take(RESULTS)
@@ -52,8 +58,8 @@ pub fn rank<'a>(commands: &'a [Command], task: &str) -> Vec<&'a Command> {
         .collect()
 }
 
-fn score(command: &Command, tokens: &[String]) -> usize {
-    let terms: Vec<(String, usize)> = [
+fn terms(command: &Command) -> Vec<(String, usize)> {
+    [
         (command.name.as_str(), 6),
         (command.keywords.join(" ").as_str(), 3),
         (command.summary.as_str(), 2),
@@ -67,16 +73,30 @@ fn score(command: &Command, tokens: &[String]) -> usize {
             .flat_map(|field| words(&field.name))
             .map(|word| (word, 1)),
     )
-    .collect();
+    .collect()
+}
+
+fn rarity(documents: &[Vec<(String, usize)>], token: &str) -> f64 {
+    let total = documents.len() as f64;
+    let containing = documents
+        .iter()
+        .filter(|document| document.iter().any(|(term, _)| term == token))
+        .count() as f64;
+    (1.0 + (total - containing + 0.5) / (containing + 0.5)).ln()
+}
+
+fn score(document: &[(String, usize)], tokens: &[String], rarity: &[f64]) -> f64 {
     tokens
         .iter()
-        .map(|token| {
-            terms
+        .zip(rarity)
+        .map(|(token, rarity)| {
+            let weight = document
                 .iter()
                 .filter(|(term, _)| term == token)
                 .map(|(_, weight)| *weight)
                 .max()
-                .unwrap_or(0)
+                .unwrap_or(0);
+            weight as f64 * rarity
         })
         .sum()
 }
@@ -135,6 +155,16 @@ mod tests {
             ("import a bank csv", "import"),
             ("mark a subscription as cancelled", "recurring set-status"),
             ("which bills are overdue", "recurring"),
+            ("spending", "spending"),
+            ("spending by category", "spending"),
+            ("show spending by category", "spending"),
+            ("break down spending by category", "spending"),
+            ("chart of spending", "render"),
+            ("show me a chart of spending by category", "render"),
+            ("visualize income", "render"),
+            ("make an html report of the overview", "render"),
+            ("add a spending category", "categories add"),
+            ("what are we netting each month", "overview"),
         ];
         for (task, command) in cases {
             assert_eq!(best(task), command, "{task}");

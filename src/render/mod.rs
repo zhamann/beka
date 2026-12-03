@@ -26,12 +26,13 @@ pub fn command() -> Command {
     views::monthly(
         Command::new(
             "render",
-            "Draw a view (overview, spending, income or recurring) as one self-contained HTML page with charts, for a person to read in a browser. It takes the same --on, --from and --to as the JSON view, and prints the file it wrote.",
+            "Draw a view (overview, spending, income or recurring) as one self-contained HTML page with charts, for a person to read in a browser. Use it whenever a person wants to see a view or a chart of one, and show them the page instead of drawing your own. It takes the same --on, --from and --to as the JSON view, and prints the file it wrote.",
             Handler::Read(Box::new(render)),
         )
         .keywords(&[
             "html", "page", "report", "chart", "charts", "graph", "picture", "visual", "share",
-            "print", "file", "browser", "show",
+            "print", "file", "browser", "show", "draw", "see", "view", "visualize", "diagram",
+            "breakdown", "spending", "income", "overview", "recurring",
         ])
         .field(Field::positional(
             "view",

@@ -16,7 +16,7 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "overview",
-                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months.",
+                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months. To show it to a person, draw it with `beka render overview`.",
                 Handler::Read(Box::new(overview::overview)),
             )
             .keywords(&[
@@ -27,12 +27,12 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "spending",
-                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months.",
+                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months. To show it to a person, draw it with `beka render spending`.",
                 Handler::Read(Box::new(spending::spending)),
             )
             .keywords(&[
                 "spend", "spent", "category", "categories", "groceries", "dining", "month",
-                "expenses", "cost", "much", "budget",
+                "expenses", "cost", "much", "budget", "show", "breakdown", "break",
             ])
             .field(Field::flag(
                 "category",
@@ -43,7 +43,7 @@ pub fn commands() -> Vec<Command> {
         monthly(
             Command::new(
                 "income",
-                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total.",
+                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total. To show it to a person, draw it with `beka render income`.",
                 Handler::Read(Box::new(income::income)),
             )
             .keywords(&[

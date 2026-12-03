@@ -11,7 +11,7 @@ use crate::constraint;
 use crate::error::{Error, Result};
 use crate::{activity, backup, db, registry, suggest};
 
-const ABOUT: &str = "Beka keeps a household's financial records. Create the database once with `beka init`. Find a command with `beka search \"<task>\"`, read its fields with `beka schema <command>`, then run it. Results are JSON on stdout; errors are one sentence on stderr.";
+const ABOUT: &str = "Beka keeps a household's financial records. Create the database once with `beka init`. Find a command with `beka search \"<task>\"`, read its fields with `beka schema <command>`, then run it. Results are JSON on stdout; errors are one sentence on stderr. When a person wants to see a view, draw it with `beka render` and show them the page it writes.";
 
 const CHANGES_SHOWN: usize = 50;
 
