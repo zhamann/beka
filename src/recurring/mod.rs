@@ -52,7 +52,7 @@ pub fn commands() -> Vec<Command> {
     vec![
         Command::new(
             "recurring",
-            "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue.",
+            "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue. To show it to a person, draw it with `beka render recurring`.",
             Handler::Read(Box::new(list)),
         )
         .keywords(&[
