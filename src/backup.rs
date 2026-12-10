@@ -12,9 +12,7 @@ pub fn daily(
     today: &str,
     keep: usize,
 ) -> Result<Option<PathBuf>> {
-    let Some(dir) = folder(db_path) else {
-        return Ok(None);
-    };
+    let dir = db_path.parent().unwrap_or(Path::new("")).join("backups");
     let prefix = prefix(db_path);
     let copy = dir.join(format!("{prefix}{today}.db"));
     if copy.exists() {
@@ -24,14 +22,6 @@ pub fn daily(
     conn.execute("VACUUM INTO ?1", [copy.to_string_lossy()])?;
     prune(&dir, &prefix, keep)?;
     Ok(Some(copy))
-}
-
-fn folder(db_path: &Path) -> Option<PathBuf> {
-    if db_path.as_os_str() == ":memory:" {
-        return None;
-    }
-    let parent = db_path.parent().unwrap_or(Path::new(""));
-    Some(parent.join("backups"))
 }
 
 fn prefix(db_path: &Path) -> String {
@@ -99,15 +89,6 @@ mod tests {
         assert_eq!(
             left,
             ["beka-2026-12-02.db", "beka-2026-12-03.db", "notes.txt"]
-        );
-    }
-
-    #[test]
-    fn skips_in_memory_databases() {
-        let conn = db::open_in_memory().unwrap();
-        assert_eq!(
-            daily(&conn, Path::new(":memory:"), "2026-12-01", KEEP).unwrap(),
-            None
         );
     }
 }

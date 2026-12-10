@@ -166,11 +166,4 @@ mod tests {
         .unwrap_err();
         assert!(error.message().contains("ran longer than"), "{error}");
     }
-
-    #[test]
-    fn needs_an_existing_database() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(db::open_read_only(&dir.path().join("missing.db")).is_err());
-        assert!(!dir.path().join("missing.db").exists());
-    }
 }

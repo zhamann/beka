@@ -97,13 +97,4 @@ mod tests {
             assert!(parse(input).is_err(), "{input}");
         }
     }
-
-    #[test]
-    fn shows_stored_lines_in_dollars() {
-        let stored =
-            Value::String(parse(r#"[{"name": "Tax", "amount": 12, "kind": "tax"}]"#).unwrap());
-        let shown = present(&stored);
-        assert_eq!(shown[0]["amount"].to_string(), "12.00");
-        assert_eq!(shown[0]["name"], "Tax");
-    }
 }

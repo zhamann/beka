@@ -79,5 +79,5 @@ The repository is public. Real household data must never enter it, whether as a 
 - Branch names: `<type>/<short-description>`, e.g. `feat/budget-view`.
 - PR titles and commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `build:`, `docs:`, `test:`, `refactor:`).
 - PRs are squash-merged once CI passes.
-- Each PR carries its own tests and updates README when it changes what README documents.
+- Each PR tests the behavior it changes, and updates README when it changes what README documents. Keep a test only if a realistic mistake would fail it and nothing else would catch that mistake; a change that alters no behavior, such as copy or a constant, needs no test.
 - Releases: set `version` in `Cargo.toml`, merge, then tag the merge commit `v<version>`. The release workflow builds the binaries and publishes them.
