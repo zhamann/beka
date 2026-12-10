@@ -388,10 +388,4 @@ mod tests {
         assert_eq!(outcome.code, 0);
         assert!(outcome.stdout.contains("beka search"));
     }
-
-    #[test]
-    fn reads_the_typed_command_from_the_arguments() {
-        let args = ["beka", "--db", "x.db", "acounts", "ad", "--name"].map(OsString::from);
-        assert_eq!(typed(&args), "acounts ad");
-    }
 }

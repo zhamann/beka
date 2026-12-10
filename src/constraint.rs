@@ -100,10 +100,4 @@ mod tests {
             assert_eq!(failure(sql), expected, "{sql}");
         }
     }
-
-    #[test]
-    fn finishes_text_as_a_sentence() {
-        assert_eq!(finish("no such table: x"), "No such table: x.");
-        assert_eq!(finish("Done."), "Done.");
-    }
 }

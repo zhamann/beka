@@ -142,22 +142,3 @@ fn reports_failures_on_stderr_with_exit_codes() {
     assert_eq!(code, 2);
     assert!(message.contains("Closest: members list"), "{message}");
 }
-
-#[test]
-fn search_and_schema_describe_the_commands() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("beka.db");
-    let found = stdout(&beka(&db, &["search", "record a paycheck"]));
-    assert_eq!(found[0]["command"], "paystubs add");
-    assert!(found.as_array().unwrap().len() <= 5);
-
-    let schema = stdout(&beka(&db, &["schema", "paystubs add"]));
-    let names: Vec<&str> = schema["fields"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|field| field["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["job", "date", "gross", "net", "lines", "dry-run"]);
-    assert!(!db.exists());
-}

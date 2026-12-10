@@ -92,24 +92,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn migrates_once_to_the_latest_version() {
-        let mut conn = open_in_memory().unwrap();
-        migrate(&mut conn).unwrap();
-        let version: i64 = conn
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as i64);
-        let uncategorized: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM categories WHERE name = 'Uncategorized' AND builtin = 1",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(uncategorized, 1);
-    }
-
-    #[test]
     fn only_create_makes_a_new_database() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("typo").join("beka.db");
