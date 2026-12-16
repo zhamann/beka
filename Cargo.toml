@@ -2,6 +2,13 @@
 name = "beka"
 version = "0.4.0"
 edition = "2024"
+description = "A personal finance command line for AI agents that keeps a household's records in one local SQLite file."
+license-file = "LICENSE"
+repository = "https://github.com/zhamann/beka"
+homepage = "https://zhamann.com/projects/beka/"
+readme = "README.md"
+keywords = ["personal-finance", "ai-agents", "sqlite", "expense-tracker", "cli"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }

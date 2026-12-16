@@ -1,8 +1,8 @@
 # Beka
 
-Beka keeps a household's financial records in one file on your computer: accounts, transactions by category, recurring payments, paystubs, and notes. From them it works out what each month brought in, where it went, which bills repeat, and what needs attention.
+Beka is an open-source personal finance tool for AI agents. It keeps a household's financial records in one SQLite file on your computer: accounts, transactions by category, recurring payments, paystubs, and notes. From them it works out what each month brought in, where it went, which bills repeat, and what needs attention.
 
-It's a command-line tool built for AI agents. You ask your agent a question about your money ("what did we spend on groceries this year?", "which subscriptions went up?", "import this month's statements"), and the agent uses `beka` to look it up or record it. Beka records what happened; it doesn't plan or forecast. Reasoning about the future is the agent's job, working from the facts Beka keeps.
+It's a command-line tool, and it works with any agent that can run one, such as Claude Code or Codex. You ask your agent a question about your money ("what did we spend on groceries this year?", "which subscriptions went up?", "import this month's statements"), and the agent uses `beka` to look it up or record it. It never asks for a bank login, because transactions come in from the CSV files your bank exports. Beka records what happened; it doesn't plan or forecast. Reasoning about the future is the agent's job, working from the facts Beka keeps.
 
 The name is the beka of Exodus 38:26, half a shekel paid by "every one that went to be numbered": money for counting a household.
 
@@ -10,12 +10,12 @@ The name is the beka of Exodus 38:26, half a shekel paid by "every one that went
 
 ## Install
 
-Download the archive for your system from the [latest release](https://github.com/zhamann/beka/releases/latest) (macOS on Apple silicon, Linux on x86_64 or arm64), check it against its `.sha256` file, and put `beka` somewhere on your `PATH`:
+Download the archive for your system from the [latest release](https://github.com/zhamann/beka/releases/latest) (macOS on Apple silicon, Linux on x86_64 or arm64), check it against its `.sha256` file, and put `beka` somewhere on your `PATH`. For v0.4.0 on a Mac:
 
 ```sh
-shasum -a 256 -c beka-v0.3.0-aarch64-apple-darwin.tar.gz.sha256
-tar -xzf beka-v0.3.0-aarch64-apple-darwin.tar.gz
-mv beka-v0.3.0-aarch64-apple-darwin/beka /usr/local/bin/
+shasum -a 256 -c beka-v0.4.0-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf beka-v0.4.0-aarch64-apple-darwin.tar.gz
+mv beka-v0.4.0-aarch64-apple-darwin/beka /usr/local/bin/
 ```
 
 Or build it with Rust:
@@ -64,6 +64,17 @@ Every result is JSON on stdout. Errors are one sentence on stderr. Every change 
 
 Notes carry what the records don't show yet, so you don't have to tell each new agent again. Tell an agent "my partner's paychecks go to an account that isn't in Beka yet" or "we start a monthly donation in March", and it saves a note. `overview`, `spending`, `income`, and `status` include every note in their results, so the next agent sees it.
 
+## Getting your transactions in
+
+Export a CSV from your bank or card and ask your agent to import it. The agent runs `beka import guide`, which tells it how to turn any bank's export into the columns Beka reads and which categories and merchant names you already use. Then it previews the file it prepared and imports it:
+
+```sh
+beka import december.csv --dry-run
+beka import december.csv
+```
+
+Beka skips transactions it already has, so overlapping exports are fine. `beka import list` shows past imports, and `beka import undo <id>` takes one back.
+
 ## Commands
 
 | Command | What it does |
@@ -93,6 +104,12 @@ Views take `--on YYYY-MM-DD` to see things as of another day, and the monthly on
 ## Privacy
 
 Beka is one SQLite file on your machine and a program that reads and writes it. It never connects to the network. What leaves your computer is whatever your agent sends to its model provider, so choose an agent you trust with your finances.
+
+## How it compares
+
+[Actual Budget](https://actualbudget.org) and [Firefly III](https://www.firefly-iii.org) are open-source finance apps with screens you open and work in yourself. Choose one of them if you want to set budgets, or to sit down with your accounts in a full app. Beka has no budgets, no bank sync, and nothing to host. It suits you if you'd rather ask an agent about your money than keep up with another app.
+
+A spreadsheet or a folder of CSV files works with an agent too, until the agent has to reread and re-add all of it for every question. Beka does the arithmetic the same way every time, can preview any change before making it, and logs every change it makes.
 
 ## License
 
