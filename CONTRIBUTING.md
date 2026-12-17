@@ -32,7 +32,8 @@ cargo run -- --db "$db" search "import transactions"
 
 ## Releasing
 
-1. Set `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, and merge that change.
-2. Tag the merge commit `v<version>` and push the tag.
+Set `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, and merge that change as `chore: release X.Y.Z`.
 
-The release workflow checks the tag matches `Cargo.toml`, runs CI, builds `beka` for macOS (Apple silicon) and Linux (x86_64 and arm64), and creates a GitHub release with the archives, their SHA-256 sums, and generated notes.
+When it lands on `main`, the release workflow runs CI, builds `beka` for macOS (Apple silicon) and Linux (x86_64 and arm64), publishes the crate to crates.io, and creates the `vX.Y.Z` tag and a GitHub release with the archives, their SHA-256 sums, and generated notes. A failed release can be re-run: it skips what's already published.
+
+Publishing uses crates.io [trusted publishing](https://crates.io/docs/trusted-publishing), so no token is stored. The crate trusts this repository's `release.yml` in the `release` environment, which runs only from `main`.

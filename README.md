@@ -21,7 +21,7 @@ mv beka-v0.4.0-aarch64-apple-darwin/beka /usr/local/bin/
 Or build it with Rust:
 
 ```sh
-cargo install --git https://github.com/zhamann/beka
+cargo install beka
 ```
 
 ## Getting started
