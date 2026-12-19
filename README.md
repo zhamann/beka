@@ -1,12 +1,13 @@
 # Beka
 
-Beka is an open-source personal finance tool for AI agents. It keeps a household's financial records in one SQLite file on your computer: accounts, transactions by category, recurring payments, paystubs, and notes. From them it works out what each month brought in, where it went, which bills repeat, and what needs attention.
+Ask your AI agent about your household's money and get an answer from your real records, without giving anything a bank login.
 
-It's a command-line tool, and it works with any agent that can run one, such as Claude Code or Codex. You ask your agent a question about your money ("what did we spend on groceries this year?", "which subscriptions went up?", "import this month's statements"), and the agent uses `beka` to look it up or record it. It never asks for a bank login, because transactions come in from the CSV files your bank exports. Beka records what happened; it doesn't plan or forecast. Reasoning about the future is the agent's job, working from the facts Beka keeps.
+![An agent is asked "Can we put an extra $500 a month toward the mortgage?" It runs beka search, beka overview and beka recurring, then answers with a made-up household's typical month of income, recurring payments, other spending and what's left over](docs/screenshots/agent.jpg)
 
-The name is the beka of Exodus 38:26, half a shekel paid by "every one that went to be numbered": money for counting a household.
+Beka is the open-source command-line tool the agent uses. You ask in plain words ("what did we spend on groceries this year?", "which subscriptions went up?", "import this month's statements"), and the agent runs `beka` to look it up or record it. It works with any agent that can run a command, such as Claude Code or Codex, and setup is one line in the agent's instructions.
 
-![Beka's overview page for a made-up household, showing a typical month's income flowing into recurring payments, other spending, and what's left over, with each month's income beside what went out](docs/screenshots/overview.png)
+- **Your records stay on your computer.** Accounts, transactions by category, recurring payments, paystubs and notes live in one SQLite file. Transactions come in from the CSV files your bank exports, so Beka never asks for a bank login and never connects to the network.
+- **It keeps the records and leaves the planning to your agent.** Beka works out what each month brought in, where it went, which bills repeat and what needs attention. It has no budgets and doesn't forecast, so reasoning about the future is the agent's job, working from the facts Beka keeps.
 
 ## Install
 
@@ -30,7 +31,9 @@ cargo install beka
 beka init
 ```
 
-creates the database. Beka finds it in this order:
+creates the database. A new one is empty, so tell your agent what you have ("a joint checking account, a Visa, a car loan") and it adds the accounts and categories before the first import.
+
+Beka finds the database in this order:
 
 1. `--db <file>` on the command line,
 2. the `BEKA_DB` environment variable,
@@ -87,9 +90,9 @@ Beka skips transactions it already has, so overlapping exports are fine. `beka i
 | `income` | Income by month and merchant, with that month's paystubs alongside to explain the paychecks. |
 | `recurring` | Bills and subscriptions with their last and next charge and whether one is overdue. `recurring detect`, `add`, `set-status`, `link`, and `unlink` manage them. |
 | `status` | What needs attention: transactions not imported lately, uncategorized ones, overdue recurring payments. |
-| `import <csv>` | Import categorized transactions, skipping rows already stored. `import guide` prints instructions for the agent preparing the file; `import list` and `import undo` review and reverse imports. |
+| `import <csv>` | Import categorized transactions, skipping rows already stored. `import guide` prints instructions for the agent preparing the file, and `import list` and `import undo` review and reverse imports. |
 | `recategorize` | Move transactions to another category, by id or by merchant. |
-| `members`, `accounts`, `categories`, `jobs`, `paystubs`, `transactions`, `notes` | `add`, `set`, `rm`, `list`, and `get` for each kind of record; `notes search` finds notes. |
+| `members`, `accounts`, `categories`, `jobs`, `paystubs`, `transactions`, `notes` | `add`, `set`, `rm`, `list`, and `get` for each kind of record, plus `notes search` to find notes. |
 | `sql "<query>"` | Run a read-only SQL query. |
 | `render <view> --out <file.html>` | Draw a view as a page for a person to read. |
 
@@ -98,6 +101,8 @@ Views take `--on YYYY-MM-DD` to see things as of another day, and the monthly on
 ## Pages for people
 
 `beka render overview --out overview.html` (or `spending`, `income`, `recurring`) writes a single HTML file with charts that opens in any browser, offline. It follows your system's light or dark setting.
+
+![Beka's overview page for a made-up household, showing a typical month's income flowing into recurring payments, other spending, and what's left over, with each month's income beside what went out](docs/screenshots/overview.png)
 
 ![Beka's spending page for a made-up household, showing a typical month split by category and each category's monthly average](docs/screenshots/spending.png)
 
@@ -110,6 +115,10 @@ Beka is one SQLite file on your machine and a program that reads and writes it. 
 [Actual Budget](https://actualbudget.org) and [Firefly III](https://www.firefly-iii.org) are open-source finance apps with screens you open and work in yourself. Choose one of them if you want to set budgets, or to sit down with your accounts in a full app. Beka has no budgets, no bank sync, and nothing to host. It suits you if you'd rather ask an agent about your money than keep up with another app.
 
 A spreadsheet or a folder of CSV files works with an agent too, until the agent has to reread and re-add all of it for every question. Beka does the arithmetic the same way every time, can preview any change before making it, and logs every change it makes.
+
+## The name
+
+The name is the beka of Exodus 38:26, half a shekel paid by "every one that went to be numbered", which makes it money for counting a household.
 
 ## Author
 
