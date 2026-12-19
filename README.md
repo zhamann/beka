@@ -6,7 +6,7 @@ It's a command-line tool, and it works with any agent that can run one, such as 
 
 The name is the beka of Exodus 38:26, half a shekel paid by "every one that went to be numbered": money for counting a household.
 
-![Beka's overview page for a made-up household: a typical month's income flowing into recurring payments, other spending, and what's left over, and each month's income beside what went out](docs/screenshots/overview.png)
+![Beka's overview page for a made-up household, showing a typical month's income flowing into recurring payments, other spending, and what's left over, with each month's income beside what went out](docs/screenshots/overview.png)
 
 ## Install
 
@@ -36,7 +36,7 @@ creates the database. Beka finds it in this order:
 2. the `BEKA_DB` environment variable,
 3. the platform data folder: `~/Library/Application Support/beka/beka.db` on macOS, `~/.local/share/beka/beka.db` on Linux.
 
-The first change each day copies the database into a `backups/` folder beside it, keeping the last 14 days. To restore one, copy it over `beka.db`. A backup holds everything, so keep copies as private as the database, and copy the folder somewhere else if you want backups off the machine.
+The first change each day copies the database into a `backups/` folder beside it, keeping the newest 14. To restore one, copy it over `beka.db`. A backup holds everything, so keep copies as private as the database, and copy the folder somewhere else if you want backups off the machine.
 
 ## Using it with an agent
 
@@ -99,7 +99,7 @@ Views take `--on YYYY-MM-DD` to see things as of another day, and the monthly on
 
 `beka render overview --out overview.html` (or `spending`, `income`, `recurring`) writes a single HTML file with charts that opens in any browser, offline. It follows your system's light or dark setting.
 
-![Beka's spending page for a made-up household: a typical month split by category, and each category's monthly average](docs/screenshots/spending.png)
+![Beka's spending page for a made-up household, showing a typical month split by category and each category's monthly average](docs/screenshots/spending.png)
 
 ## Privacy
 
@@ -110,6 +110,10 @@ Beka is one SQLite file on your machine and a program that reads and writes it. 
 [Actual Budget](https://actualbudget.org) and [Firefly III](https://www.firefly-iii.org) are open-source finance apps with screens you open and work in yourself. Choose one of them if you want to set budgets, or to sit down with your accounts in a full app. Beka has no budgets, no bank sync, and nothing to host. It suits you if you'd rather ask an agent about your money than keep up with another app.
 
 A spreadsheet or a folder of CSV files works with an agent too, until the agent has to reread and re-add all of it for every question. Beka does the arithmetic the same way every time, can preview any change before making it, and logs every change it makes.
+
+## Author
+
+Built by [Zac Hamann](https://zhamann.com), with a [write-up](https://zhamann.com/projects/beka/) of how it's built. Zac also makes [jethro](https://github.com/zhamann/jethro), which is cron for AI agents, [yehi](https://github.com/zhamann/yehi), which renders video from JSON on the GPU, and [manna](https://github.com/zhamann/manna), a self-hosted recipe app.
 
 ## License
 
