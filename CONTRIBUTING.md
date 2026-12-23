@@ -4,7 +4,7 @@ Thanks for helping with Beka. Bug reports, ideas, and pull requests are all welc
 
 ## Getting started
 
-Requires a recent stable Rust (`rustup` installs it).
+You need [rustup](https://rustup.rs), which installs the compiler `rust-toolchain.toml` pins. The full check also needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) (`cargo install --locked cargo-deny`) and [shellcheck](https://www.shellcheck.net).
 
 ```sh
 git config core.hooksPath .githooks   # once per clone: turns on the Git hooks
@@ -25,7 +25,7 @@ cargo run -- --db "$db" search "import transactions"
 ## Before opening a pull request
 
 - Read [AGENTS.md](AGENTS.md). It's written for AI coding agents, but it's also the project's conventions for everyone: how commands are designed, how data is stored, and how changes are made.
-- Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`, the checks CI runs. With the hooks on, each commit runs `tools/check-no-data` and `cargo fmt --check`, and each push runs clippy and the tests.
+- Run `bin/verify`, which runs every check CI does and ends with a summary. With the hooks on, each commit runs `tools/check-no-data` and `cargo fmt --check`, and each push runs `bin/verify`.
 - Add tests with your change, and update the README when behavior changes.
 - Title the PR in [Conventional Commits](https://www.conventionalcommits.org) style (`feat:`, `fix:`, `docs:`, …). PRs are squash-merged, so the title becomes the commit message and the release notes entry.
 - Never include real financial data. Use made-up values, like the household in `sample/`. `tools/check-no-data` stops a commit, and fails CI, if it would add a SQLite database, a backup, or anything under `data/` or `local/`.

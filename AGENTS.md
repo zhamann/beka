@@ -10,17 +10,18 @@ The repository is public. Real household data must never enter it, whether as a 
 
 - Never open, list, copy, or read a real database or seed: `data/`, `local/`, any `beka.db` outside a temporary directory, or the platform data folder (`~/Library/Application Support/beka` on macOS, `~/.local/share/beka` on Linux). Run the binary only with `--db` pointing into a temporary directory.
 - Fixtures and test databases come only from the made-up household in `sample/` and the frozen references in `fixtures/`.
-- Git ignores `data/`, `local/`, `backups/`, and every SQLite file. `tools/check-no-data` fails the pre-commit hook and CI's first step if a tracked file is a SQLite database (by name or by its `SQLite format 3` header), sits under `data/` or `local/`, or is a backup. `tests/check_no_data.rs` tests it.
+- Git ignores `data/`, `local/`, `backups/`, and every SQLite file. `tools/check-no-data`, run by the pre-commit hook and first in `bin/verify`, fails if a tracked file is a SQLite database (by name or by its `SQLite format 3` header), sits under `data/` or `local/`, or is a backup. `tests/check_no_data.rs` tests it.
 - Commands that touch personal files report counts, never row contents.
 
 ## Stack
 
-- Rust (2024 edition), one crate at the repo root. rusqlite with SQLite bundled; clap for parsing.
-- Hooks live in `.githooks` (enable them with `git config core.hooksPath .githooks`): pre-commit runs `tools/check-no-data` and `cargo fmt --check`; pre-push runs clippy and the tests.
+- Rust (2024 edition), one crate at the repo root. rusqlite with SQLite bundled; clap for parsing. No `unsafe`.
+- `rust-toolchain.toml` pins the compiler for development, CI and releases, and Dependabot updates it.
+- Hooks live in `.githooks` (enable them with `git config core.hooksPath .githooks`): pre-commit runs `tools/check-no-data` and `cargo fmt --check`; pre-push runs `bin/verify`.
 
 ## Commands
 
-- `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. After a change, run all three and read their whole output, not a `grep` or `tail` of it. CI runs the same, after `tools/check-no-data`.
+- `bin/verify`: every check CI runs, in order, stopping at the first failure: `tools/check-no-data`, `cargo fmt --check`, clippy with `-D warnings`, the tests, `cargo deny check` (advisories, licenses, banned crates and sources, set in `deny.toml`) and shellcheck. Run it after a change and read its whole output, not a `grep` or `tail` of it; it ends with a summary. It needs cargo-deny and shellcheck, and says how to install whichever is missing.
 - Don't silence a lint. If one is wrong for Beka, say so in the pull request.
 
 ## Code
