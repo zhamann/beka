@@ -122,7 +122,7 @@ The name is the beka of Exodus 38:26, half a shekel paid by "every one that went
 
 ## Author
 
-Built by [Zac Hamann](https://zhamann.com), with a [write-up](https://zhamann.com/projects/beka/) of how it's built. Zac also makes [jethro](https://github.com/zhamann/jethro), which is cron for AI agents, [yehi](https://github.com/zhamann/yehi), which renders video from JSON on the GPU, and [manna](https://github.com/zhamann/manna), a self-hosted recipe app.
+Built by [Zac Hamann](https://zhamann.com), with a [write-up](https://zhamann.com/projects/beka/) of how it's built. Zac also makes [jethro](https://github.com/zhamann/jethro), which is cron for AI agents, [goshen](https://github.com/zhamann/goshen), which deploys web apps to your own server, [yehi](https://github.com/zhamann/yehi), which renders video from JSON on the GPU, and [manna](https://github.com/zhamann/manna), a self-hosted recipe app.
 
 ## License
 
