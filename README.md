@@ -78,6 +78,8 @@ beka import december.csv
 
 Beka skips transactions it already has, so overlapping exports are fine. `beka import list` shows past imports, and `beka import undo <id>` takes one back.
 
+To skip the exports, your agent can write a small script that downloads transactions from a service like [Plaid](https://plaid.com/docs/account/billing/), then categorizes and imports them the same way. Plaid's free Trial plan covers up to 10 bank connections in the US and Canada.
+
 ## Commands
 
 | Command | What it does |
