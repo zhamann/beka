@@ -1,9 +1,36 @@
 use jiff::civil::Date;
-use serde_json::Value;
 
 use super::fonts;
-use crate::dates::{self, Month};
-use crate::money::{format_money, parse_dollars};
+use crate::dates::Month;
+use crate::money::format_money;
+
+#[derive(Clone, Copy)]
+pub enum Stream {
+    Income,
+    Recurring,
+    Spending,
+    LeftOver,
+}
+
+impl Stream {
+    pub fn tone(self) -> &'static str {
+        match self {
+            Self::Income => "income",
+            Self::Recurring => "recurring",
+            Self::Spending => "spending",
+            Self::LeftOver => "left-over",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Income => "Income",
+            Self::Recurring => "Recurring",
+            Self::Spending => "Spending",
+            Self::LeftOver => "Left over",
+        }
+    }
+}
 
 const STYLE: &str = include_str!("../../assets/page.css");
 
@@ -74,49 +101,35 @@ pub fn escape(text: &str) -> String {
     escaped
 }
 
-pub fn cents(value: &Value) -> i64 {
-    parse_dollars(&value.to_string()).unwrap_or(0)
-}
-
-pub fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
-}
-
-pub fn items(value: &Value) -> &[Value] {
-    value.as_array().map_or(&[], Vec::as_slice)
-}
-
 pub fn incoming(cents: i64) -> String {
     format!("<span class=\"income\">{}</span>", format_money(cents))
-}
-
-pub fn month(value: &Value) -> Option<Month> {
-    Month::parse(text(value))
-}
-
-pub fn date(value: &Value) -> Option<Date> {
-    dates::parse(text(value)).ok()
-}
-
-pub fn period(months: &[Month]) -> String {
-    match (months.first(), months.last()) {
-        (Some(first), Some(last)) if first != last => {
-            format!("{} to {}", first.name(), last.name())
-        }
-        (Some(only), _) => only.name(),
-        _ => String::new(),
-    }
 }
 
 pub fn long(date: Date) -> String {
     date.strftime("%B %-d, %Y").to_string()
 }
 
-pub fn monthly_lede(months: &[Month], on: Option<Date>) -> String {
-    match on {
-        Some(on) => format!("{}, as of {}.", period(months), long(on)),
-        None => format!("{}.", period(months)),
+pub fn period(first: Month, last: Month) -> String {
+    if first == last {
+        first.name()
+    } else {
+        format!("{} to {}", first.name(), last.name())
     }
+}
+
+pub fn monthly_lede(mut months: impl Iterator<Item = Month>, on: Date) -> String {
+    let first = months.next().unwrap_or(Month::of(on));
+    let last = months.last().unwrap_or(first);
+    format!("{}, as of {}.", period(first, last), long(on))
+}
+
+pub fn month_head(month: Month, complete: bool) -> String {
+    let so_far = if complete {
+        ""
+    } else {
+        " <span class=\"muted\">so far</span>"
+    };
+    format!("{}{so_far}", month.name())
 }
 
 pub fn category_hue(index: usize) -> String {
@@ -163,10 +176,10 @@ mod tests {
     fn names_a_period_of_months() {
         let month = |text| Month::parse(text).unwrap();
         assert_eq!(
-            period(&[month("2025-11"), month("2026-11")]),
+            period(month("2025-11"), month("2026-11")),
             "November 2025 to November 2026"
         );
-        assert_eq!(period(&[month("2026-11")]), "November 2026");
+        assert_eq!(period(month("2026-11"), month("2026-11")), "November 2026");
     }
 
     #[test]

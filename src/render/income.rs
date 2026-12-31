@@ -1,53 +1,48 @@
-use jiff::civil::Date;
-use serde_json::Value;
-
-use super::columns::{Column, Key, Segment, columns};
+use super::columns::{Column, columns};
 use super::page::{
-    Page, cents, date, document, escape, incoming, items, month, monthly_lede, plural, sheet, text,
+    Page, Stream, document, escape, incoming, month_head, monthly_lede, plural, sheet,
 };
 use crate::dates::Month;
+use crate::lines::LineKind;
 use crate::money::format_money;
+use crate::views::income::{Income, MonthIncome, Paystubs, Source};
 
-const KINDS: [(&str, &str); 3] = [
-    ("pre_tax", "Before tax"),
-    ("tax", "Taxes"),
-    ("post_tax", "After tax"),
+const WITHHELD: [(LineKind, &str); 3] = [
+    (LineKind::PreTax, "Before tax"),
+    (LineKind::Tax, "Taxes"),
+    (LineKind::PostTax, "After tax"),
 ];
 
-struct Earned<'a> {
-    month: Month,
-    total: i64,
-    shown: &'a Value,
-}
-
-fn stub(job: &Value) -> String {
-    let lines = items(&job["lines"]);
-    let withheld: String = KINDS
+fn withheld(job: &Paystubs, kind: LineKind, heading: &str) -> String {
+    let lines: String = job
+        .lines
         .iter()
-        .flat_map(|(kind, heading)| {
-            let mine: Vec<&Value> = lines.iter().filter(|line| line["kind"] == *kind).collect();
-            let head = (!mine.is_empty())
-                .then(|| format!("<li class=\"group\">{heading}</li>"))
-                .into_iter();
-            head.chain(mine.into_iter().map(|line| {
-                format!(
-                    "<li><span class=\"indent\">{}</span><span class=\"num\">{}</span></li>",
-                    escape(text(&line["name"])),
-                    format_money(-cents(&line["amount"]))
-                )
-            }))
-        })
-        .collect();
-    let employer: Vec<String> = lines
-        .iter()
-        .filter(|line| line["kind"] == "employer")
+        .filter(|line| line.kind == kind)
         .map(|line| {
             format!(
-                "{} {}",
-                escape(text(&line["name"])),
-                format_money(cents(&line["amount"]))
+                "<li><span class=\"indent\">{}</span><span class=\"num\">{}</span></li>",
+                escape(&line.name),
+                format_money(-line.amount)
             )
         })
+        .collect();
+    if lines.is_empty() {
+        lines
+    } else {
+        format!("<li class=\"group\">{heading}</li>{lines}")
+    }
+}
+
+fn stub(job: &Paystubs) -> String {
+    let withheld: String = WITHHELD
+        .into_iter()
+        .map(|(kind, heading)| withheld(job, kind, heading))
+        .collect();
+    let employer: Vec<String> = job
+        .lines
+        .iter()
+        .filter(|line| line.kind == LineKind::Employer)
+        .map(|line| format!("{} {}", escape(&line.name), format_money(line.amount)))
         .collect();
     let employer = if employer.is_empty() {
         String::new()
@@ -57,7 +52,6 @@ fn stub(job: &Value) -> String {
             employer.join(", ")
         )
     };
-    let count = usize::try_from(job["paystubs"].as_u64().unwrap_or(0)).unwrap_or(0);
     format!(
         r#"<article class="card">
 <h3>{employer_name}</h3>
@@ -69,28 +63,26 @@ fn stub(job: &Value) -> String {
 </ul>
 {employer}
 </article>"#,
-        employer_name = escape(text(&job["job"])),
-        member = escape(text(&job["member"])),
-        count = plural(count, "paystub", "paystubs"),
-        gross = format_money(cents(&job["gross"])),
-        net = incoming(cents(&job["net"])),
+        employer_name = escape(&job.job),
+        member = escape(&job.member),
+        count = plural(job.paystubs, "paystub", "paystubs"),
+        gross = format_money(job.gross),
+        net = incoming(job.net),
     )
 }
 
-fn sources(earned: &Earned) -> String {
-    let sources = items(&earned.shown["sources"]);
+fn sources(sources: &[Source], total: i64) -> String {
     if sources.is_empty() {
         return String::new();
     }
     let rows: String = sources
         .iter()
         .map(|source| {
-            let count = usize::try_from(source["transactions"].as_u64().unwrap_or(0)).unwrap_or(0);
             format!(
                 "<li><span>{}<span class=\"muted\">, {}</span></span><span class=\"num\">{}</span></li>",
-                escape(text(&source["merchant"])),
-                plural(count, "deposit", "deposits"),
-                incoming(cents(&source["amount"]))
+                escape(&source.merchant),
+                plural(source.transactions, "deposit", "deposits"),
+                incoming(source.amount)
             )
         })
         .collect();
@@ -102,78 +94,64 @@ fn sources(earned: &Earned) -> String {
 <li class="subtotal"><span>Total</span><span class="num">{}</span></li>
 </ul>
 </article>"#,
-        incoming(earned.total)
+        incoming(total)
     )
 }
 
-fn detail(earned: &Earned, on: Option<Date>) -> String {
-    let paystubs = items(&earned.shown["paystubs"]);
-    let stubs = if paystubs.is_empty() {
+fn detail(shown: &MonthIncome, current: Month) -> String {
+    let stubs = if shown.paystubs.is_empty() {
         String::new()
     } else {
         format!(
             "<header><h3>Paystubs</h3><p>What the paychecks were before taxes and deductions. Their net pay arrives as the deposits above, so it isn't added again.</p></header>\n<div class=\"cards\">{}</div>",
-            paystubs.iter().map(stub).collect::<String>()
+            shown.paystubs.iter().map(stub).collect::<String>()
         )
     };
-    let so_far = if on.map(Month::of) == Some(earned.month) {
+    let so_far = if shown.month == current {
         " so far"
     } else {
         ""
     };
     sheet(
-        &earned.month.name(),
+        &shown.month.name(),
         "",
         &format!(
             "<p class=\"headline\"><span class=\"figure big\">{}</span><span class=\"muted\">came in{so_far}</span></p>\n<div class=\"cards\">{}</div>\n{stubs}",
-            incoming(earned.total),
-            sources(earned)
+            incoming(shown.total),
+            sources(&shown.sources, shown.total)
         ),
     )
 }
 
-fn overview(earned: &[Earned], on: Option<Date>) -> String {
-    let current = on.map(Month::of);
-    let chart = columns(
-        &earned
-            .iter()
-            .map(|month| Column {
-                month: month.month,
-                partial: Some(month.month) == current,
-                bars: vec![vec![Segment {
-                    cents: month.total,
-                    tone: "income",
-                }]],
-            })
-            .collect::<Vec<_>>(),
-        &[Key {
-            label: "Income",
-            tone: "income",
-        }],
-        "Income by month",
-    );
-    let row = |class: &str, head: String, total: i64| {
-        format!(
-            "<tr{class}><th scope=\"row\">{head}</th><td class=\"num\">{}</td></tr>",
-            incoming(total)
-        )
-    };
-    let rows: String = earned
+fn row(class: &str, head: &str, total: i64) -> String {
+    format!(
+        "<tr{class}><th scope=\"row\">{head}</th><td class=\"num\">{}</td></tr>",
+        incoming(total)
+    )
+}
+
+fn by_month(months: &[MonthIncome], current: Month) -> String {
+    let drawn: Vec<Column> = months
+        .iter()
+        .map(|shown| Column {
+            month: shown.month,
+            complete: shown.month != current,
+            bars: vec![vec![(Stream::Income, shown.total)]],
+        })
+        .collect();
+    let chart = columns(&drawn, &[Stream::Income], "Income by month");
+    let rows: String = months
         .iter()
         .rev()
-        .map(|month| {
-            let so_far = if Some(month.month) == current {
-                " <span class=\"muted\">so far</span>"
-            } else {
-                ""
-            };
-            row("", format!("{}{so_far}", month.month.name()), month.total)
+        .map(|shown| {
+            let head = month_head(shown.month, shown.month != current);
+            row("", &head, shown.total)
         })
         .collect();
     let total = row(
         " class=\"total\"",
-        "Total".to_string(),
-        earned.iter().map(|month| month.total).sum(),
+        "Total",
+        months.iter().map(|shown| shown.total).sum(),
     );
     sheet(
         "Month by month",
@@ -189,33 +167,19 @@ fn overview(earned: &[Earned], on: Option<Date>) -> String {
     )
 }
 
-pub fn page(view: &Value) -> String {
-    let on = date(&view["on"]);
-    let earned: Vec<Earned> = items(&view["months"])
+pub fn page(view: &Income) -> String {
+    let current = Month::of(view.on);
+    let details = view
+        .months
         .iter()
-        .filter_map(|shown| {
-            Some(Earned {
-                month: month(&shown["month"])?,
-                total: cents(&shown["total"]),
-                shown,
-            })
-        })
-        .collect();
-    let months: Vec<Month> = earned.iter().map(|month| month.month).collect();
-    let mut sections = vec![overview(&earned, on)];
-    sections.extend(
-        earned
-            .iter()
-            .rev()
-            .filter(|month| {
-                !items(&month.shown["paystubs"]).is_empty()
-                    || !items(&month.shown["sources"]).is_empty()
-            })
-            .map(|month| detail(month, on)),
-    );
+        .rev()
+        .filter(|shown| !shown.paystubs.is_empty() || !shown.sources.is_empty())
+        .map(|shown| detail(shown, current));
     document(&Page {
         title: "Income",
-        lede: monthly_lede(&months, on),
-        sections,
+        lede: monthly_lede(view.months.iter().map(|shown| shown.month), view.on),
+        sections: std::iter::once(by_month(&view.months, current))
+            .chain(details)
+            .collect(),
     })
 }

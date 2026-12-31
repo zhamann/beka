@@ -1,18 +1,13 @@
-use super::page::{escape, incoming, share};
+use super::page::{Stream, incoming, share};
 use crate::money::format_money;
 
 const FULL: f64 = 224.0;
 const GAP: f64 = 12.0;
 const SLOT: f64 = 72.0;
 
-pub struct Part<'a> {
-    pub label: &'a str,
-    pub cents: i64,
-    pub tone: &'a str,
-}
-
-struct Node<'a> {
-    part: &'a Part<'a>,
+struct Node {
+    stream: Stream,
+    cents: i64,
     top: f64,
     height: f64,
     slot: f64,
@@ -28,15 +23,16 @@ fn band(from: f64, to: f64, size: f64) -> String {
     )
 }
 
-fn stack<'a>(parts: &[&'a Part<'a>], scale: f64) -> (Vec<Node<'a>>, f64) {
+fn stack(parts: &[(Stream, i64)], scale: f64) -> (Vec<Node>, f64) {
     let mut top = 0.0;
     let nodes = parts
         .iter()
-        .map(|part| {
-            let height = part.cents as f64 * scale;
+        .map(|&(stream, cents)| {
+            let height = cents as f64 * scale;
             let slot = height.max(SLOT);
             let node = Node {
-                part,
+                stream,
+                cents,
                 top: top + (slot - height) / 2.0,
                 height,
                 slot,
@@ -48,9 +44,13 @@ fn stack<'a>(parts: &[&'a Part<'a>], scale: f64) -> (Vec<Node<'a>>, f64) {
     (nodes, (top - GAP).max(0.0))
 }
 
-pub fn flow(income: i64, parts: &[Part]) -> String {
-    let shown: Vec<&Part> = parts.iter().filter(|part| part.cents > 0).collect();
-    let total = income.max(shown.iter().map(|part| part.cents).sum());
+pub fn flow(income: i64, parts: &[(Stream, i64)]) -> String {
+    let shown: Vec<(Stream, i64)> = parts
+        .iter()
+        .copied()
+        .filter(|(_, cents)| *cents > 0)
+        .collect();
+    let total = income.max(shown.iter().map(|(_, cents)| cents).sum());
     if total <= 0 {
         return String::new();
     }
@@ -67,7 +67,7 @@ pub fn flow(income: i64, parts: &[Part]) -> String {
     let mut labels = String::new();
     for node in &nodes {
         let size = node.height.min(unspent);
-        let tone = node.part.tone;
+        let tone = node.stream.tone();
         bands.push_str(&format!(
             "<path class=\"fill-{tone}\" d=\"{}\"/>",
             band(out, offset + node.top, size)
@@ -79,13 +79,17 @@ pub fn flow(income: i64, parts: &[Part]) -> String {
             offset + node.top,
             node.height.max(2.0)
         ));
-        let size_class = if tone == "left-over" { " lead" } else { "" };
+        let size_class = if matches!(node.stream, Stream::LeftOver) {
+            " lead"
+        } else {
+            ""
+        };
         labels.push_str(&format!(
             "<li style=\"height:{:.1}px\"><span class=\"label\">{} <span class=\"share\">{}</span></span><span class=\"figure{size_class}\">{}</span></li>",
             node.slot,
-            escape(node.part.label),
-            share(node.part.cents, income),
-            format_money(node.part.cents)
+            node.stream.label(),
+            share(node.cents, income),
+            format_money(node.cents)
         ));
     }
     format!(
@@ -109,21 +113,9 @@ mod tests {
     #[test]
     fn draws_a_band_for_each_part_that_got_money() {
         let parts = [
-            Part {
-                label: "Recurring",
-                cents: 300,
-                tone: "recurring",
-            },
-            Part {
-                label: "Spending",
-                cents: 0,
-                tone: "spending",
-            },
-            Part {
-                label: "Left over",
-                cents: 700,
-                tone: "left-over",
-            },
+            (Stream::Recurring, 300),
+            (Stream::Spending, 0),
+            (Stream::LeftOver, 700),
         ];
         let drawn = flow(1000, &parts);
         assert_eq!(drawn.matches("<path").count(), 2);

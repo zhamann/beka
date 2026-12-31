@@ -1,4 +1,4 @@
-use super::page::escape;
+use super::page::Stream;
 use crate::dates::Month;
 use crate::money::format_whole_dollars;
 
@@ -6,24 +6,16 @@ const SLOT: f64 = 10.0;
 const INSET: f64 = 1.5;
 const BETWEEN: f64 = 0.5;
 
-pub struct Segment<'a> {
-    pub cents: i64,
-    pub tone: &'a str,
-}
+type Bar = Vec<(Stream, i64)>;
 
-pub struct Column<'a> {
+pub struct Column {
     pub month: Month,
-    pub partial: bool,
-    pub bars: Vec<Vec<Segment<'a>>>,
+    pub complete: bool,
+    pub bars: Vec<Bar>,
 }
 
-pub struct Key<'a> {
-    pub label: &'a str,
-    pub tone: &'a str,
-}
-
-fn height(bar: &[Segment]) -> i64 {
-    bar.iter().map(|segment| segment.cents.max(0)).sum()
+fn height(bar: &Bar) -> i64 {
+    bar.iter().map(|(_, cents)| (*cents).max(0)).sum()
 }
 
 fn step(most: i64) -> i64 {
@@ -44,7 +36,7 @@ fn tick(column: &Column, first: bool) -> String {
     } else {
         "%b"
     };
-    let note = if column.partial { " so far" } else { "" };
+    let note = if column.complete { "" } else { " so far" };
     format!(
         "<span title=\"{}{note}\">{}</span>",
         month.name(),
@@ -60,12 +52,12 @@ fn rects(columns: &[Column], top: f64) -> String {
         for (place, bar) in column.bars.iter().enumerate() {
             let x = index as f64 * SLOT + INSET + place as f64 * (width + BETWEEN);
             let mut floor = 0.0;
-            for segment in bar.iter().filter(|segment| segment.cents > 0) {
-                let size = segment.cents as f64 / top * 100.0;
-                let partial = if column.partial { " partial" } else { "" };
+            for (stream, cents) in bar.iter().filter(|(_, cents)| *cents > 0) {
+                let size = *cents as f64 / top * 100.0;
+                let partial = if column.complete { "" } else { " partial" };
                 drawn.push_str(&format!(
                     "<rect class=\"fill-{}{partial}\" x=\"{x:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{size:.2}\"/>",
-                    segment.tone,
+                    stream.tone(),
                     100.0 - floor - size,
                 ));
                 floor += size;
@@ -75,10 +67,10 @@ fn rects(columns: &[Column], top: f64) -> String {
     drawn
 }
 
-pub fn columns(columns: &[Column], keys: &[Key], label: &str) -> String {
+pub fn columns(columns: &[Column], streams: &[Stream], label: &str) -> String {
     let most = columns
         .iter()
-        .flat_map(|column| column.bars.iter().map(|bar| height(bar)))
+        .flat_map(|column| column.bars.iter().map(height))
         .max()
         .unwrap_or(0)
         .max(1);
@@ -94,13 +86,13 @@ pub fn columns(columns: &[Column], keys: &[Key], label: &str) -> String {
             )
         })
         .collect();
-    let legend: String = keys
+    let legend: String = streams
         .iter()
-        .map(|key| {
+        .map(|stream| {
             format!(
                 "<li><span class=\"swatch bg-{}\"></span>{}</li>",
-                key.tone,
-                escape(key.label)
+                stream.tone(),
+                stream.label()
             )
         })
         .collect();
@@ -118,7 +110,6 @@ pub fn columns(columns: &[Column], keys: &[Key], label: &str) -> String {
 </div>
 <div class="ticks" style="grid-template-columns:repeat({count},minmax(0,1fr))">{ticks}</div>
 </figure>"#,
-        label = escape(label),
         width = columns.len() as f64 * SLOT,
         rects = rects(columns, top),
         count = columns.len(),
@@ -148,17 +139,8 @@ mod tests {
         let drawn = columns(
             &[Column {
                 month,
-                partial: false,
-                bars: vec![vec![
-                    Segment {
-                        cents: 300,
-                        tone: "recurring",
-                    },
-                    Segment {
-                        cents: 100,
-                        tone: "spending",
-                    },
-                ]],
+                complete: true,
+                bars: vec![vec![(Stream::Recurring, 300), (Stream::Spending, 100)]],
             }],
             &[],
             "Spent",

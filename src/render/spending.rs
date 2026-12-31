@@ -1,72 +1,27 @@
-use serde_json::Value;
-
 use super::page::{
-    CATEGORY_HUES, Page, category_hue, cents, date, document, escape, items, month, monthly_lede,
-    plural, share, sheet, text,
+    CATEGORY_HUES, Page, category_hue, document, escape, monthly_lede, plural, share, sheet,
 };
-use crate::dates::Month;
 use crate::money::format_money;
+use crate::views::spending::{Category, Spending, Spent, Spread};
 
-struct Spent {
-    total: i64,
-    recurring: i64,
-}
-
-impl Spent {
-    fn read(shown: &Value) -> Self {
-        Self {
-            total: cents(&shown["total"]),
-            recurring: cents(&shown["recurring"]),
-        }
-    }
-}
-
-struct Category {
-    name: String,
-    hue: String,
-    by_month: Vec<Spent>,
-    average: Spent,
-}
-
-impl Category {
-    fn read(shown: &Value, months: &[Month], hue: String) -> Self {
-        Self {
-            name: text(&shown["name"]).to_string(),
-            hue,
-            by_month: months
-                .iter()
-                .map(|month| Spent::read(&shown["by_month"][month.to_string()]))
-                .collect(),
-            average: Spent::read(&shown["average"]),
-        }
-    }
-
-    fn swatch(&self) -> String {
-        format!(
-            "<span class=\"swatch\" style=\"background:{}\"></span>",
-            self.hue
-        )
-    }
+fn swatch(hue: &str) -> String {
+    format!("<span class=\"swatch\" style=\"background:{hue}\"></span>")
 }
 
 fn strip(categories: &[Category], whole: i64) -> String {
     let (named, rest) = categories.split_at(categories.len().min(CATEGORY_HUES));
-    let others = rest
+    let others: i64 = rest
         .iter()
-        .map(|category| category.average.total.max(0))
-        .sum::<i64>();
+        .map(|category| category.spread.average.total.max(0))
+        .sum();
     let others_label = plural(rest.len(), "more category", "more categories");
-    let parts: Vec<(&str, i64, &str)> = named
+    let parts: Vec<(&str, i64, String)> = named
         .iter()
-        .map(|category| {
-            (
-                category.name.as_str(),
-                category.average.total,
-                category.hue.as_str(),
-            )
-        })
-        .chain((others > 0).then_some((others_label.as_str(), others, "var(--neutral)")))
-        .filter(|(_, amount, _)| *amount > 0)
+        .map(|category| (category.name.as_str(), category.spread.average.total))
+        .chain([(others_label.as_str(), others)])
+        .enumerate()
+        .filter(|(_, (_, amount))| *amount > 0)
+        .map(|(index, (name, amount))| (name, amount, category_hue(index)))
         .collect();
     let described = parts
         .iter()
@@ -83,7 +38,8 @@ fn strip(categories: &[Category], whole: i64) -> String {
         .iter()
         .map(|(name, amount, hue)| {
             format!(
-                "<li><span class=\"swatch\" style=\"background:{hue}\"></span>{}<span class=\"muted\">{}</span></li>",
+                "<li>{}{}<span class=\"muted\">{}</span></li>",
+                swatch(hue),
                 escape(name),
                 share(*amount, whole)
             )
@@ -129,25 +85,27 @@ fn recurring_note(spent: &Spent) -> String {
 fn by_category(categories: &[Category]) -> String {
     let largest = categories
         .iter()
-        .map(|category| category.average.total)
+        .map(|category| category.spread.average.total)
         .max()
         .unwrap_or(0)
         .max(1);
     let rows: String = categories
         .iter()
-        .map(|category| {
-            let width = category.average.total.max(0) as f64 / largest as f64 * 100.0;
+        .enumerate()
+        .map(|(index, category)| {
+            let average = &category.spread.average;
+            let hue = category_hue(index);
+            let width = average.total.max(0) as f64 / largest as f64 * 100.0;
             format!(
                 r#"<li>
 <div class="bar-head"><span class="name">{swatch}{name}</span><span class="num">{amount}</span></div>
 <div class="track"><span style="width:{width:.2}%;background:{hue}"></span></div>
 <p class="muted">{note}</p>
 </li>"#,
-                swatch = category.swatch(),
+                swatch = swatch(&hue),
                 name = escape(&category.name),
-                amount = format_money(category.average.total),
-                hue = category.hue,
-                note = recurring_note(&category.average),
+                amount = format_money(average.total),
+                note = recurring_note(average),
             )
         })
         .collect();
@@ -166,24 +124,24 @@ fn cell(cents: i64) -> String {
     }
 }
 
-fn row(head: &str, by_month: &[Spent], average: &Spent, class: &str) -> String {
-    let cells: String = by_month.iter().map(|spent| cell(spent.total)).collect();
+fn row(head: &str, spread: &Spread, class: &str) -> String {
+    let cells: String = spread
+        .by_month
+        .values()
+        .map(|spent| cell(spent.total))
+        .collect();
     format!(
         "<tr{class}><th scope=\"row\" class=\"sticky\">{head}</th>{cells}<td class=\"num average\">{}</td></tr>",
-        format_money(average.total)
+        format_money(spread.average.total)
     )
 }
 
-fn month_by_month(
-    categories: &[Category],
-    months: &[Month],
-    current: Option<Month>,
-    totals: (&[Spent], &Spent),
-) -> String {
-    let heads: String = months
+fn month_by_month(view: &Spending) -> String {
+    let heads: String = view
+        .months
         .iter()
         .map(|month| {
-            let note = if Some(*month) == current {
+            let note = if Some(*month) == view.current_month {
                 "so far"
             } else {
                 ""
@@ -194,18 +152,17 @@ fn month_by_month(
             )
         })
         .collect();
-    let rows: String = categories
+    let rows: String = view
+        .categories
         .iter()
-        .map(|category| {
-            row(
-                &format!("{}{}", category.swatch(), escape(&category.name)),
-                &category.by_month,
-                &category.average,
-                "",
-            )
+        .enumerate()
+        .map(|(index, category)| {
+            let swatch = swatch(&category_hue(index));
+            let head = format!("{swatch}{}", escape(&category.name));
+            row(&head, &category.spread, "")
         })
         .collect();
-    let total = row("Total", totals.0, totals.1, " class=\"total\"");
+    let total = row("Total", &view.totals, " class=\"total\"");
     sheet(
         "Month by month",
         "Every category in every month. The average leaves out the month in progress.",
@@ -219,24 +176,13 @@ fn month_by_month(
     )
 }
 
-pub fn page(view: &Value) -> String {
-    let months: Vec<Month> = items(&view["months"]).iter().filter_map(month).collect();
-    let current = month(&view["current_month"]);
-    let categories: Vec<Category> = items(&view["categories"])
+pub fn page(view: &Spending) -> String {
+    let complete = view
+        .months
         .iter()
-        .enumerate()
-        .map(|(index, shown)| Category::read(shown, &months, category_hue(index)))
-        .collect();
-    let totals: Vec<Spent> = months
-        .iter()
-        .map(|month| Spent::read(&view["totals"]["by_month"][month.to_string()]))
-        .collect();
-    let average = Spent::read(&view["totals"]["average"]);
-    let complete = months
-        .iter()
-        .filter(|month| Some(**month) != current)
+        .filter(|month| Some(**month) != view.current_month)
         .count();
-    let sections = if categories.is_empty() {
+    let sections = if view.categories.is_empty() {
         vec![sheet(
             "Nothing spent",
             "There's no spending in these months.",
@@ -244,14 +190,14 @@ pub fn page(view: &Value) -> String {
         )]
     } else {
         vec![
-            typical(&categories, &average, complete),
-            by_category(&categories),
-            month_by_month(&categories, &months, current, (&totals, &average)),
+            typical(&view.categories, &view.totals.average, complete),
+            by_category(&view.categories),
+            month_by_month(view),
         ]
     };
     document(&Page {
         title: "Spending",
-        lede: monthly_lede(&months, date(&view["on"])),
+        lede: monthly_lede(view.months.iter().copied(), view.on),
         sections,
     })
 }

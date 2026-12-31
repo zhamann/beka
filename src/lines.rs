@@ -1,8 +1,24 @@
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::money;
+use crate::money::{self, as_dollars};
 
-pub const KINDS: [&str; 4] = ["tax", "pre_tax", "post_tax", "employer"];
+#[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineKind {
+    Tax,
+    PreTax,
+    PostTax,
+    Employer,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Line {
+    pub name: String,
+    #[serde(rename(deserialize = "amount_cents"), serialize_with = "as_dollars")]
+    pub amount: i64,
+    pub kind: LineKind,
+}
 
 const SHAPE: &str = "Paystub lines are a JSON array of {\"name\": \"Federal income tax\", \"amount\": 312.50, \"kind\": \"tax\"}, where kind is tax, pre_tax, post_tax or employer.";
 
@@ -33,37 +49,20 @@ fn stored_line(line: &Map<String, Value>) -> Result<Value, String> {
         Some(Value::String(amount)) => money::parse_dollars(amount)?,
         _ => return Err(format!("The line \"{name}\" needs an amount in dollars.")),
     };
-    let kind = match line.get("kind") {
-        Some(Value::String(kind)) if KINDS.contains(&kind.as_str()) => kind,
-        _ => {
-            return Err(format!(
-                "The line \"{name}\" needs a kind of tax, pre_tax, post_tax or employer."
-            ));
-        }
-    };
+    let kind = line
+        .get("kind")
+        .and_then(|kind| LineKind::deserialize(kind).ok())
+        .ok_or_else(|| {
+            format!("The line \"{name}\" needs a kind of tax, pre_tax, post_tax or employer.")
+        })?;
     Ok(json!({ "name": name, "amount_cents": amount_cents, "kind": kind }))
 }
 
 pub fn present(stored: &Value) -> Value {
-    let Some(items) = stored
+    stored
         .as_str()
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .and_then(|value| value.as_array().cloned())
-    else {
-        return stored.clone();
-    };
-    Value::Array(
-        items
-            .into_iter()
-            .map(|item| {
-                json!({
-                    "name": item["name"],
-                    "amount": item["amount_cents"].as_i64().map(money::dollars).unwrap_or(Value::Null),
-                    "kind": item["kind"],
-                })
-            })
-            .collect(),
-    )
+        .and_then(|text| serde_json::from_str::<Vec<Line>>(text).ok())
+        .map_or_else(|| stored.clone(), |lines| json!(lines))
 }
 
 #[cfg(test)]

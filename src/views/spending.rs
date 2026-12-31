@@ -1,159 +1,121 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use rusqlite::Connection;
-use serde_json::{Map, Value, json};
+use jiff::civil::Date;
+use serde::Serialize;
 
 use crate::command::{Context, Input};
 use crate::dates::Month;
+use crate::db;
 use crate::error::Result;
-use crate::money::{dollars, share};
-use crate::on::{self, Months};
+use crate::money::{as_dollars, share};
+use crate::on::Months;
 use crate::records::{refs, tables};
 
-#[derive(Clone, Copy, Default)]
-struct Spent {
-    total: i64,
-    recurring: i64,
+#[derive(Clone, Copy, Default, Serialize)]
+pub struct Spent {
+    #[serde(serialize_with = "as_dollars")]
+    pub total: i64,
+    #[serde(serialize_with = "as_dollars")]
+    pub recurring: i64,
 }
 
-impl Spent {
-    fn add(&mut self, other: Self) {
-        self.total += other.total;
-        self.recurring += other.recurring;
-    }
-
-    fn shown(self) -> Value {
-        json!({ "total": dollars(self.total), "recurring": dollars(self.recurring) })
-    }
+#[derive(Serialize)]
+pub struct Spread {
+    pub by_month: BTreeMap<Month, Spent>,
+    pub average: Spent,
 }
 
-struct Category {
-    name: String,
-    by_month: BTreeMap<String, Spent>,
-}
-
-impl Category {
-    fn spent(&self, month: Month) -> Spent {
-        self.by_month
-            .get(&month.to_string())
-            .copied()
-            .unwrap_or_default()
-    }
-
-    fn average(&self, months: &Months) -> Spent {
-        let complete = months.complete();
-        let sum = |pick: fn(Spent) -> i64| {
-            let total = complete.iter().map(|month| pick(self.spent(*month))).sum();
-            share(total, complete.len() as i64)
-        };
-        Spent {
-            total: sum(|spent| spent.total),
-            recurring: sum(|spent| spent.recurring),
-        }
-    }
-
-    fn shown(&self, months: &Months) -> Value {
-        let by_month: Map<String, Value> = months
-            .shown
-            .iter()
-            .map(|month| (month.to_string(), self.spent(*month).shown()))
-            .collect();
-        json!({
-            "name": self.name,
-            "by_month": by_month,
-            "average": self.average(months).shown(),
-        })
-    }
-}
-
-fn categories(conn: &Connection, months: &Months, only: Option<i64>) -> Result<Vec<Category>> {
-    let (Some(first), Some(last)) = (months.shown.first(), months.shown.last()) else {
-        return Ok(Vec::new());
-    };
-    let mut statement = conn.prepare(
-        "SELECT c.id, c.name, substr(t.date, 1, 7) AS month, -sum(t.amount_cents),
-           -sum(CASE WHEN t.recurring_id IS NULL THEN 0 ELSE t.amount_cents END)
-         FROM categories c LEFT JOIN transactions t
-           ON t.category_id = c.id AND t.date BETWEEN ?1 AND ?2
-         WHERE c.type = 'spending' AND (?3 IS NULL OR c.id = ?3)
-         GROUP BY c.id, month ORDER BY c.id",
-    )?;
-    let rows = statement
-        .query_map(
-            (first.first.to_string(), last.last().to_string(), only),
-            |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, Option<i64>>(3)?.unwrap_or(0),
-                    row.get::<_, Option<i64>>(4)?.unwrap_or(0),
-                ))
+impl Spread {
+    fn new(months: &Months, spent: impl Fn(Month) -> Spent) -> Self {
+        let by_month = months.shown().map(|month| (month, spent(month))).collect();
+        let complete: Vec<Spent> = months.complete().map(spent).collect();
+        let average =
+            |pick: fn(&Spent) -> i64| share(complete.iter().map(pick).sum(), complete.len() as i64);
+        Self {
+            by_month,
+            average: Spent {
+                total: average(|spent| spent.total),
+                recurring: average(|spent| spent.recurring),
             },
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut found: Vec<(i64, Category)> = Vec::new();
-    for (id, name, month, total, recurring) in rows {
-        if found.last().is_none_or(|(last, _)| *last != id) {
-            found.push((
-                id,
-                Category {
-                    name,
-                    by_month: BTreeMap::new(),
-                },
-            ));
-        }
-        if let (Some(month), Some((_, category))) = (month, found.last_mut()) {
-            category.by_month.insert(month, Spent { total, recurring });
         }
     }
-    Ok(found.into_iter().map(|(_, category)| category).collect())
 }
 
-pub fn spending(context: &Context, input: &Input) -> Result<Value> {
+#[derive(Serialize)]
+pub struct Category {
+    pub name: String,
+    #[serde(flatten)]
+    pub spread: Spread,
+}
+
+#[derive(Serialize)]
+pub struct Spending {
+    pub on: Date,
+    pub months: Vec<Month>,
+    pub current_month: Option<Month>,
+    pub categories: Vec<Category>,
+    pub totals: Spread,
+}
+
+pub fn spending(context: &Context, input: &Input) -> Result<Spending> {
     let conn = context.conn;
-    let on = on::day(context, input);
-    let months = on::months(input, on)?;
+    let months = Months::read(context, input)?;
     let only = input
         .text("category")
         .map(|given| refs::resolve(conn, &tables::CATEGORIES, given))
         .transpose()?;
-    let mut shown: Vec<Category> = categories(conn, &months, only)?
-        .into_iter()
-        .filter(|category| {
-            only.is_some()
-                || months
-                    .shown
-                    .iter()
-                    .any(|month| category.spent(*month).total != 0)
+    let (from, to) = months.range();
+    let found: Vec<(String, Option<Month>, Spent)> = db::rows(
+        conn,
+        "SELECT c.name, substr(t.date, 1, 7) AS month, coalesce(-sum(t.amount_cents), 0),
+           -sum(CASE WHEN t.recurring_id IS NULL THEN 0 ELSE t.amount_cents END)
+         FROM categories c LEFT JOIN transactions t
+           ON t.category_id = c.id AND t.date BETWEEN ?1 AND ?2
+         WHERE c.type = 'spending' AND (?3 IS NULL OR c.id = ?3)
+         GROUP BY c.id, month",
+        (from, to, only),
+        |row| {
+            let spent = Spent {
+                total: row.get(2)?,
+                recurring: row.get(3)?,
+            };
+            Ok((row.get(0)?, row.get(1)?, spent))
+        },
+    )?;
+    let mut by_name: BTreeMap<String, BTreeMap<Month, Spent>> = BTreeMap::new();
+    for (name, month, spent) in found {
+        let by_month = by_name.entry(name).or_default();
+        by_month.extend(month.map(|month| (month, spent)));
+    }
+    by_name.retain(|_, by_month| only.is_some() || by_month.values().any(|spent| spent.total != 0));
+    let mut categories: Vec<Category> = by_name
+        .iter()
+        .map(|(name, by_month)| Category {
+            name: name.clone(),
+            spread: Spread::new(&months, |month| {
+                by_month.get(&month).copied().unwrap_or_default()
+            }),
         })
         .collect();
-    shown.sort_by_cached_key(|category| {
+    categories.sort_by_cached_key(|category| {
         (
-            Reverse(category.average(&months).total),
+            Reverse(category.spread.average.total),
             category.name.to_lowercase(),
         )
     });
-    let mut totals = Category {
-        name: String::new(),
-        by_month: BTreeMap::new(),
-    };
-    for category in &shown {
-        for (month, spent) in &category.by_month {
-            totals
-                .by_month
-                .entry(month.clone())
-                .or_default()
-                .add(*spent);
+    let totals = Spread::new(&months, |month| {
+        let spent = by_name.values().filter_map(|by_month| by_month.get(&month));
+        Spent {
+            total: spent.clone().map(|spent| spent.total).sum(),
+            recurring: spent.map(|spent| spent.recurring).sum(),
         }
-    }
-    let mut totals_shown = totals.shown(&months);
-    Ok(json!({
-        "on": on.to_string(),
-        "months": months.shown.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "current_month": months.current.map(|month| month.to_string()),
-        "categories": shown.iter().map(|category| category.shown(&months)).collect::<Vec<_>>(),
-        "totals": { "by_month": totals_shown["by_month"].take(), "average": totals_shown["average"].take() },
-    }))
+    });
+    Ok(Spending {
+        on: months.on,
+        months: months.shown().collect(),
+        current_month: months.current(),
+        categories,
+        totals,
+    })
 }
