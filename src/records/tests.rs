@@ -145,7 +145,12 @@ fn notes_track_when_they_change() {
     assert_eq!(note["created"], note["updated"]);
     let found = household.run("notes search renews march");
     assert_eq!(found[0]["topic"], "Insurance");
+    rusqlite::Connection::open(household.path("beka.db"))
+        .unwrap()
+        .execute("UPDATE notes SET updated = '2026-01-01T00:00:00Z'", [])
+        .unwrap();
     let changed = household.run("notes set Insurance --text 'Renews in April.'");
+    assert!(changed["updated"].as_str().unwrap() > "2026-01-01T00:00:00Z");
     assert_eq!(changed["text"], "Renews in April.");
     assert!(changed.get("details").is_none());
 }

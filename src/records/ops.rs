@@ -2,7 +2,7 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use serde_json::Value;
 
-use super::{Column, Table, dependents, refs};
+use super::{Column, Table, dependents, refs, tables};
 use crate::command::{Context, Given, Input, Kind};
 use crate::constraint;
 use crate::error::{Error, Result};
@@ -64,7 +64,7 @@ pub fn set(table: &Table, context: &Context, input: &Input) -> Result<Value> {
             table.singular
         )));
     }
-    if table.has_column("updated") {
+    if table.name == tables::NOTES.name {
         assignments.push("updated = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')".to_string());
     }
     values.push(Sql::Integer(id));
