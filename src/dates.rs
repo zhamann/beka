@@ -2,6 +2,8 @@ use std::fmt;
 
 use jiff::ToSpan;
 use jiff::civil::Date;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
+use serde::{Serialize, Serializer};
 
 pub fn parse(text: &str) -> Result<Date, String> {
     text.parse::<Date>()
@@ -49,17 +51,23 @@ impl Month {
     pub fn name(self) -> String {
         self.first.strftime("%B %Y").to_string()
     }
-
-    pub fn through(self, last: Self) -> Vec<Self> {
-        std::iter::successors(Some(self), |month| Some(month.shift(1)))
-            .take_while(|month| *month <= last)
-            .collect()
-    }
 }
 
 impl fmt::Display for Month {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.first.strftime("%Y-%m"))
+    }
+}
+
+impl Serialize for Month {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl FromSql for Month {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Self::parse(value.as_str()?).ok_or(FromSqlError::InvalidType)
     }
 }
 
@@ -87,12 +95,8 @@ mod tests {
     #[test]
     fn walks_and_names_months() {
         let october = Month::parse("2025-10").unwrap();
-        let months: Vec<String> = october
-            .through(Month::parse("2026-01").unwrap())
-            .iter()
-            .map(Month::to_string)
-            .collect();
-        assert_eq!(months, ["2025-10", "2025-11", "2025-12", "2026-01"]);
+        assert_eq!(october.shift(3).to_string(), "2026-01");
+        assert_eq!(october.shift(-10).to_string(), "2024-12");
         assert_eq!(october.name(), "October 2025");
         assert_eq!(october.last().to_string(), "2025-10-31");
     }

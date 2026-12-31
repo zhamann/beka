@@ -33,41 +33,49 @@ pub fn fields() -> [Field; 3] {
 }
 
 pub struct Months {
-    pub shown: Vec<Month>,
-    pub current: Option<Month>,
+    pub on: Date,
+    pub first: Month,
+    pub last: Month,
 }
 
 impl Months {
-    pub fn complete(&self) -> Vec<Month> {
-        self.shown
-            .iter()
-            .copied()
-            .filter(|month| Some(*month) != self.current)
-            .collect()
+    pub fn read(context: &Context, input: &Input) -> Result<Self> {
+        let on = day(context, input);
+        let this = Month::of(on);
+        let given = |name: &str, otherwise: Month| match input.text(name) {
+            None => Ok(otherwise),
+            Some(text) => Month::parse(text)
+                .ok_or_else(|| Error::usage(format!("\"{text}\" isn't a month written YYYY-MM."))),
+        };
+        let first = given("from", this.shift(-12))?;
+        let last = given("to", this)?.min(this);
+        if first > last {
+            return Err(Error::usage(format!(
+                "--from {first} comes after the last month shown, {last}."
+            )));
+        }
+        Ok(Self { on, first, last })
     }
-}
 
-pub fn months(input: &Input, on: Date) -> Result<Months> {
-    let this = Month::of(on);
-    let given = |name: &str| -> Result<Option<Month>> {
-        input
-            .text(name)
-            .map(|text| {
-                Month::parse(text).ok_or_else(|| {
-                    Error::usage(format!("\"{text}\" isn't a month written YYYY-MM."))
-                })
-            })
-            .transpose()
-    };
-    let from = given("from")?.unwrap_or_else(|| this.shift(-12));
-    let to = given("to")?.unwrap_or(this).min(this);
-    if from > to {
-        return Err(Error::usage(format!(
-            "--from {from} comes after the last month shown, {to}."
-        )));
+    pub fn shown(&self) -> impl Iterator<Item = Month> {
+        std::iter::successors(Some(self.first), |month| {
+            Some(month.shift(1)).filter(|next| *next <= self.last)
+        })
     }
-    Ok(Months {
-        shown: from.through(to),
-        current: (to == this).then_some(this),
-    })
+
+    pub fn is_complete(&self, month: Month) -> bool {
+        month != Month::of(self.on)
+    }
+
+    pub fn complete(&self) -> impl Iterator<Item = Month> {
+        self.shown().filter(|month| self.is_complete(*month))
+    }
+
+    pub fn current(&self) -> Option<Month> {
+        Some(self.last).filter(|month| !self.is_complete(*month))
+    }
+
+    pub fn range(&self) -> (Date, Date) {
+        (self.first.first, self.last.last())
+    }
 }

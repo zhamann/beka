@@ -3,18 +3,16 @@ pub mod overview;
 pub mod spending;
 mod status;
 
-use serde_json::Value;
+use serde::Serialize;
 
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
 use crate::records::tables;
 use crate::{notes, on};
 
-type View = fn(&Context, &Input) -> Result<Value>;
-
-fn with_notes(view: View) -> Handler {
+fn with_notes<View: Serialize + 'static>(view: fn(&Context, &Input) -> Result<View>) -> Handler {
     Handler::Read(Box::new(move |context, input| {
-        let mut shown = view(context, input)?;
+        let mut shown = serde_json::to_value(view(context, input)?)?;
         shown["notes"] = notes::all(context.conn)?;
         Ok(shown)
     }))

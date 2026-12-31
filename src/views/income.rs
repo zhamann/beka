@@ -1,122 +1,128 @@
+use jiff::civil::Date;
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::command::{Context, Input};
+use crate::dates::Month;
+use crate::db;
 use crate::error::Result;
-use crate::money::dollars;
-use crate::on;
+use crate::lines::Line;
+use crate::money::as_dollars;
+use crate::on::Months;
 
-struct Range {
-    from: String,
-    to: String,
+#[derive(Serialize)]
+pub struct Source {
+    pub merchant: String,
+    category: String,
+    pub transactions: usize,
+    #[serde(serialize_with = "as_dollars")]
+    pub amount: i64,
 }
 
-fn paystubs(conn: &Connection, range: &Range, month: &str) -> Result<Vec<Value>> {
-    let mut jobs = conn.prepare(
+#[derive(Serialize)]
+pub struct Paystubs {
+    pub job: String,
+    pub member: String,
+    pub paystubs: usize,
+    #[serde(serialize_with = "as_dollars")]
+    pub gross: i64,
+    #[serde(serialize_with = "as_dollars")]
+    pub net: i64,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Serialize)]
+pub struct MonthIncome {
+    pub month: Month,
+    #[serde(serialize_with = "as_dollars")]
+    pub total: i64,
+    pub sources: Vec<Source>,
+    pub paystubs: Vec<Paystubs>,
+}
+
+#[derive(Serialize)]
+pub struct Income {
+    pub on: Date,
+    pub months: Vec<MonthIncome>,
+}
+
+fn paystubs(conn: &Connection, month: Month) -> Result<Vec<Paystubs>> {
+    let (from, to) = (month.first, month.last());
+    let mut found = db::rows(
+        conn,
         "SELECT j.id, j.employer, m.name, count(*), sum(p.gross_cents), sum(p.net_cents)
          FROM paystubs p JOIN jobs j ON j.id = p.job_id JOIN members m ON m.id = j.member_id
-         WHERE p.date BETWEEN ?1 AND ?2 AND substr(p.date, 1, 7) = ?3
+         WHERE p.date BETWEEN ?1 AND ?2
          GROUP BY j.id ORDER BY j.employer COLLATE NOCASE, j.id",
+        (from, to),
+        |row| {
+            let paystubs = Paystubs {
+                job: row.get(1)?,
+                member: row.get(2)?,
+                paystubs: row.get(3)?,
+                gross: row.get(4)?,
+                net: row.get(5)?,
+                lines: Vec::new(),
+            };
+            Ok((row.get::<_, i64>(0)?, paystubs))
+        },
     )?;
-    let mut lines = conn.prepare(
-        "SELECT json_extract(l.value, '$.name'), json_extract(l.value, '$.kind'),
-           sum(json_extract(l.value, '$.amount_cents'))
-         FROM paystubs p, json_each(p.lines) l
-         WHERE p.job_id = ?1 AND p.date BETWEEN ?2 AND ?3 AND substr(p.date, 1, 7) = ?4
-         GROUP BY 1, 2 ORDER BY min(p.date), min(l.key)",
-    )?;
-    let found = jobs
-        .query_map((&range.from, &range.to, month), |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, i64>(4)?,
-                row.get::<_, i64>(5)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    found
-        .into_iter()
-        .map(|(id, employer, member, count, gross, net)| {
-            let totaled = lines
-                .query_map((id, &range.from, &range.to, month), |row| {
-                    Ok(json!({
-                        "name": row.get::<_, String>(0)?,
-                        "kind": row.get::<_, String>(1)?,
-                        "amount": dollars(row.get(2)?),
-                    }))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(json!({
-                "job": employer,
-                "member": member,
-                "paystubs": count,
-                "gross": dollars(gross),
-                "net": dollars(net),
-                "lines": totaled,
-            }))
-        })
-        .collect()
+    for (job_id, paystubs) in &mut found {
+        paystubs.lines = db::rows(
+            conn,
+            "SELECT json_extract(l.value, '$.name'), json_extract(l.value, '$.kind') AS kind,
+               sum(json_extract(l.value, '$.amount_cents'))
+             FROM paystubs p, json_each(p.lines) l
+             WHERE p.job_id = ?1 AND p.date BETWEEN ?2 AND ?3
+             GROUP BY 1, 2 ORDER BY min(p.date), min(l.key)",
+            (*job_id, from, to),
+            |row| {
+                Ok(Line {
+                    name: row.get(0)?,
+                    kind: db::named(row, "kind")?,
+                    amount: row.get(2)?,
+                })
+            },
+        )?;
+    }
+    Ok(found.into_iter().map(|(_, paystubs)| paystubs).collect())
 }
 
-fn sources(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<Value>)> {
-    let mut statement = conn.prepare(
+fn sources(conn: &Connection, month: Month) -> Result<Vec<Source>> {
+    Ok(db::rows(
+        conn,
         "SELECT min(t.merchant), c.name, count(*), sum(t.amount_cents)
          FROM transactions t JOIN categories c ON c.id = t.category_id
-         WHERE c.type = 'income' AND t.date BETWEEN ?1 AND ?2 AND substr(t.date, 1, 7) = ?3
+         WHERE c.type = 'income' AND t.date BETWEEN ?1 AND ?2
          GROUP BY lower(t.merchant), c.id ORDER BY sum(t.amount_cents) DESC",
-    )?;
-    let rows = statement
-        .query_map((&range.from, &range.to, month), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let total = rows.iter().map(|row| row.3).sum();
-    let shown = rows
-        .into_iter()
-        .map(|(merchant, category, count, amount)| {
-            json!({
-                "merchant": merchant,
-                "category": category,
-                "transactions": count,
-                "amount": dollars(amount),
+        (month.first, month.last()),
+        |row| {
+            Ok(Source {
+                merchant: row.get(0)?,
+                category: row.get(1)?,
+                transactions: row.get(2)?,
+                amount: row.get(3)?,
             })
-        })
-        .collect();
-    Ok((total, shown))
+        },
+    )?)
 }
 
-pub fn income(context: &Context, input: &Input) -> Result<Value> {
-    let conn = context.conn;
-    let on = on::day(context, input);
-    let months = on::months(input, on)?;
-    let (Some(first), Some(last)) = (months.shown.first(), months.shown.last()) else {
-        return Ok(json!({ "on": on.to_string(), "months": [] }));
-    };
-    let range = Range {
-        from: first.first.to_string(),
-        to: last.last().to_string(),
-    };
+pub fn income(context: &Context, input: &Input) -> Result<Income> {
+    let months = Months::read(context, input)?;
     let by_month = months
-        .shown
-        .iter()
+        .shown()
         .map(|month| {
-            let month = month.to_string();
-            let (total, sources) = sources(conn, &range, &month)?;
-            Ok(json!({
-                "month": month,
-                "total": dollars(total),
-                "sources": sources,
-                "paystubs": paystubs(conn, &range, &month)?,
-            }))
+            let sources = sources(context.conn, month)?;
+            Ok(MonthIncome {
+                month,
+                total: sources.iter().map(|source| source.amount).sum(),
+                sources,
+                paystubs: paystubs(context.conn, month)?,
+            })
         })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(json!({ "on": on.to_string(), "months": by_month }))
+        .collect::<Result<_>>()?;
+    Ok(Income {
+        on: months.on,
+        months: by_month,
+    })
 }
