@@ -25,33 +25,8 @@ pub enum Layout {
 impl Layout {
     fn write(self, value: &Value) -> String {
         match self {
-            Self::Pretty => serde_json::to_string_pretty(value),
-            Self::Compact => serde_json::to_string(value),
-        }
-        .unwrap_or_default()
-    }
-}
-
-pub struct Outcome {
-    pub stdout: String,
-    pub stderr: String,
-    pub code: i32,
-}
-
-impl Outcome {
-    fn printed(value: &Value, layout: Layout) -> Self {
-        Self {
-            stdout: format!("{}\n", layout.write(value)),
-            stderr: String::new(),
-            code: 0,
-        }
-    }
-
-    fn failed(error: &Error) -> Self {
-        Self {
-            stdout: String::new(),
-            stderr: format!("{}\n", error.message()),
-            code: error.exit_code(),
+            Self::Pretty => format!("{value:#}\n"),
+            Self::Compact => format!("{value}\n"),
         }
     }
 }
@@ -61,7 +36,7 @@ pub fn run<I, T>(
     layout: Layout,
     today: Date,
     locate: impl FnOnce() -> Result<PathBuf>,
-) -> Outcome
+) -> Result<String>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString>,
@@ -72,21 +47,19 @@ where
         Ok(matches) => matches,
         Err(error) => return refused(&commands, &args, &error),
     };
-    let given = matches.get_one::<PathBuf>("db").cloned();
     let (name, leaf) = leaf(&matches);
-    let Some(command) = commands.iter().find(|command| command.name == name) else {
-        return Outcome::failed(&Error::usage(suggest::unknown(&commands, &name)));
-    };
-    let input = command.input(leaf);
-    let path = move || given.map(Ok).unwrap_or_else(locate);
-    match execute(&commands, command, &input, today, path) {
-        Ok(value) => Outcome::printed(&value, layout),
-        Err(error) => Outcome::failed(&error),
-    }
+    let command = commands
+        .iter()
+        .find(|command| command.name == name)
+        .ok_or_else(|| Error::usage(suggest::unknown(&commands, &name)))?;
+    let given = matches.get_one::<PathBuf>("db").cloned();
+    let path = || given.map_or_else(locate, Ok);
+    let value = execute(&commands, command, &command.input(leaf), today, path)?;
+    Ok(layout.write(&value))
 }
 
 pub fn tree(commands: &[Command]) -> clap::Command {
-    let mut root = clap::Command::new("beka")
+    let root = clap::Command::new("beka")
         .about(ABOUT)
         .version(env!("CARGO_PKG_VERSION"))
         .subcommand_required(true)
@@ -100,31 +73,26 @@ pub fn tree(commands: &[Command]) -> clap::Command {
                 .value_parser(value_parser!(PathBuf))
                 .help("The database file. Without it, BEKA_DB, then the platform data folder."),
         );
-    let mut groups: Vec<(&str, Vec<(&str, &Command)>)> = Vec::new();
+    let mut verbs: Vec<(&str, Vec<(&str, &Command)>)> = Vec::new();
     for command in commands {
-        if let Some((group, verb)) = command.name.split_once(' ') {
-            match groups.iter_mut().find(|(name, _)| *name == group) {
-                Some((_, members)) => members.push((verb, command)),
-                None => groups.push((group, vec![(verb, command)])),
-            }
+        let Some((group, verb)) = command.name.split_once(' ') else {
+            continue;
+        };
+        match verbs.last_mut() {
+            Some((last, members)) if *last == group => members.push((verb, command)),
+            _ => verbs.push((group, vec![(verb, command)])),
         }
     }
-    for command in commands
-        .iter()
-        .filter(|command| !command.name.contains(' '))
-    {
-        if !groups.iter().any(|(group, _)| *group == command.name) {
-            root = root.subcommand(command.clap(&command.name));
-        }
-    }
-    for (group, members) in groups {
-        let own = commands.iter().find(|command| command.name == group);
-        root = root.subcommand(members.iter().fold(
-            group_parent(group, own, &members),
-            |parent, (verb, command)| parent.subcommand(command.clap(verb)),
-        ));
-    }
-    root
+    let alone = commands.iter().filter(|command| {
+        let word = command.name.as_str();
+        !word.contains(' ') && verbs.iter().all(|(group, _)| *group != word)
+    });
+    root.subcommands(alone.map(|command| command.clap(&command.name)))
+        .subcommands(verbs.iter().map(|(group, members)| {
+            let own = commands.iter().find(|command| command.name == *group);
+            group_parent(group, own, members)
+                .subcommands(members.iter().map(|(verb, command)| command.clap(verb)))
+        }))
 }
 
 fn group_parent(group: &str, own: Option<&Command>, members: &[(&str, &Command)]) -> clap::Command {
@@ -206,23 +174,16 @@ fn write(
     Ok(result)
 }
 
-fn refused(commands: &[Command], args: &[OsString], error: &clap::Error) -> Outcome {
-    match error.kind() {
-        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => Outcome {
-            stdout: error.to_string(),
-            stderr: String::new(),
-            code: 0,
-        },
-        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => Outcome {
-            stdout: String::new(),
-            stderr: error.to_string(),
-            code: 2,
-        },
-        ErrorKind::InvalidSubcommand => {
-            Outcome::failed(&Error::usage(suggest::unknown(commands, &typed(args))))
-        }
-        _ => Outcome::failed(&Error::usage(usage_sentence(error))),
+fn refused(commands: &[Command], args: &[OsString], error: &clap::Error) -> Result<String> {
+    let (kind, text) = (error.kind(), error.to_string());
+    if matches!(kind, ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        return Ok(text);
     }
+    Err(Error::usage(match kind {
+        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => text.trim_end().to_string(),
+        ErrorKind::InvalidSubcommand => suggest::unknown(commands, &typed(args)),
+        _ => usage_sentence(&text),
+    }))
 }
 
 fn typed(args: &[OsString]) -> String {
@@ -240,8 +201,7 @@ fn typed(args: &[OsString]) -> String {
     words.join(" ")
 }
 
-fn usage_sentence(error: &clap::Error) -> String {
-    let rendered = error.to_string();
+fn usage_sentence(rendered: &str) -> String {
     let first = rendered.split("\n\n").next().unwrap_or_default();
     let flat = first
         .trim_start_matches("error:")
@@ -326,7 +286,7 @@ mod tests {
         run(words.split(' '), layout, ON.parse().unwrap(), || {
             unreachable!("{command} needs no database")
         })
-        .stdout
+        .unwrap()
     }
 
     #[test]
