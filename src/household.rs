@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::cli::{Layout, Outcome, run};
+use crate::cli::{Layout, run};
+use crate::error::Result;
 
 pub const ON: &str = "2026-11-06";
 
@@ -48,7 +49,7 @@ impl Household {
         self.dir.path().join(name)
     }
 
-    pub fn outcome(&self, command: &str) -> Outcome {
+    fn outcome(&self, command: &str) -> Result<String> {
         let db = self.path("beka.db").display().to_string();
         let words = shlex::split(command).unwrap();
         let args = ["beka".to_string(), "--db".to_string(), db];
@@ -61,15 +62,13 @@ impl Household {
     }
 
     pub fn run(&self, command: &str) -> Value {
-        let outcome = self.outcome(command);
-        assert_eq!(outcome.code, 0, "{command}: {}", outcome.stderr);
-        serde_json::from_str(&outcome.stdout).unwrap()
+        let printed = self.outcome(command);
+        serde_json::from_str(&printed.unwrap_or_else(|error| panic!("{command}: {error}"))).unwrap()
     }
 
-    pub fn fail(&self, command: &str) -> (i32, String) {
-        let outcome = self.outcome(command);
-        assert_eq!(outcome.stdout, "", "{command}");
-        (outcome.code, outcome.stderr.trim_end().to_string())
+    pub fn fail(&self, command: &str) -> (u8, String) {
+        let error = self.outcome(command).unwrap_err();
+        (error.exit_code(), error.to_string())
     }
 
     pub fn import(&self, rows: &[&str], on: &str) -> Value {
