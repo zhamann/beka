@@ -1,76 +1,105 @@
 use jiff::civil::Date;
-use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
-use serde_json::{Value, json};
+use rusqlite::{Connection, Params, Row};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::schedule::{Frequency, near};
 use crate::dates::add_months;
+use crate::db;
 use crate::error::{Error, Result};
-use crate::money::{self, dollars};
+use crate::money::{as_dollars, dollars, share};
 
 pub const SHOWN: &str =
     "(card_id IS NULL OR card_id IN (SELECT id FROM accounts WHERE archived = 0))";
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Active,
+    Ended,
+    Dismissed,
+}
+
+#[derive(Clone, Copy)]
+pub enum Rule {
+    Any,
+    Near(i64),
+    CardFee { card_id: i64 },
+}
+
+impl Rule {
+    pub fn covers(self, amount_cents: i64) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Near(reference_cents) => near(amount_cents, reference_cents),
+            Self::CardFee { .. } => false,
+        }
+    }
+
+    pub fn match_mode(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Near(_) | Self::CardFee { .. } => "near",
+        }
+    }
+}
 
 pub struct Payment {
     pub id: i64,
     pub merchant: String,
     pub name: String,
+    pub status: Status,
     pub frequency: Frequency,
-    pub near_only: bool,
-    pub reference_cents: Option<i64>,
-    pub average: bool,
-    pub manual_cents: Option<i64>,
-    pub anchor: Option<Date>,
-    pub category_id: Option<i64>,
-    pub account_id: Option<i64>,
-    pub card_id: Option<i64>,
-    pub status: String,
-    pub checked: Option<Date>,
+    pub rule: Rule,
+    reference_cents: Option<i64>,
+    manual_cents: Option<i64>,
+    average: bool,
+    anchor: Option<Date>,
+    checked: Option<Date>,
+    category: Option<String>,
+    account: Option<String>,
+    card: Option<String>,
 }
 
 impl Payment {
-    pub fn matches(&self, merchant: &str, amount_cents: i64) -> bool {
-        self.card_id.is_none()
-            && self.merchant.to_lowercase() == merchant.to_lowercase()
-            && (!self.near_only
-                || self
-                    .reference_cents
-                    .is_none_or(|reference| near(amount_cents, reference)))
-    }
-
     fn from_row(row: &Row) -> rusqlite::Result<Self> {
+        let reference_cents = row.get("reference_amount_cents")?;
+        let near_only = row.get::<_, String>("match_mode")? == "near";
         Ok(Self {
             id: row.get("id")?,
             merchant: row.get("merchant")?,
             name: row.get("name")?,
-            frequency: Frequency::parse(&row.get::<_, String>("frequency")?)
-                .unwrap_or(Frequency::Monthly),
-            near_only: row.get::<_, String>("match_mode")? == "near",
-            reference_cents: row.get("reference_amount_cents")?,
-            average: row.get::<_, String>("amount_mode")? == "average",
+            status: db::named(row, "status")?,
+            frequency: db::named(row, "frequency")?,
+            rule: match (row.get("card_id")?, reference_cents) {
+                (Some(card_id), _) => Rule::CardFee { card_id },
+                (None, Some(cents)) if near_only => Rule::Near(cents),
+                (None, _) => Rule::Any,
+            },
+            reference_cents,
             manual_cents: row.get("manual_amount_cents")?,
+            average: row.get::<_, String>("amount_mode")? == "average",
             anchor: row.get("anchor_date")?,
-            category_id: row.get("category_id")?,
-            account_id: row.get("account_id")?,
-            card_id: row.get("card_id")?,
-            status: row.get("status")?,
             checked: row.get("checked_at")?,
+            category: row.get("category")?,
+            account: row.get("account")?,
+            card: row.get("card")?,
         })
     }
 }
 
-pub fn load(conn: &Connection, filter: &str, values: &[&str]) -> Result<Vec<Payment>> {
-    let mut statement = conn.prepare(&format!(
-        "SELECT * FROM recurring WHERE {filter} ORDER BY name COLLATE NOCASE, id"
-    ))?;
-    let payments = statement
-        .query_map(params_from_iter(values), Payment::from_row)?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(payments)
+pub fn load(conn: &Connection, filter: &str, params: impl Params) -> Result<Vec<Payment>> {
+    let sql = format!(
+        "SELECT *, (SELECT name FROM categories WHERE id = category_id) AS category,
+           (SELECT name FROM accounts WHERE id = account_id) AS account,
+           (SELECT name FROM accounts WHERE id = card_id) AS card
+         FROM recurring WHERE {filter} ORDER BY name COLLATE NOCASE, id"
+    );
+    Ok(db::rows(conn, &sql, params, Payment::from_row)?)
 }
 
 pub fn one(conn: &Connection, id: i64) -> Result<Payment> {
-    let id = id.to_string();
-    load(conn, "id = ?1", &[&id])?
+    load(conn, "id = ?1", [id])?
         .pop()
         .ok_or_else(|| Error::failed(format!("There's no recurring payment {id}.")))
 }
@@ -81,15 +110,14 @@ pub fn resolve(conn: &Connection, given: &str) -> Result<Payment> {
         return one(conn, id);
     }
     for column in ["name", "merchant"] {
-        let mut found = load(conn, &format!("{column} = ?1 COLLATE NOCASE"), &[given])?;
-        match found.len() {
-            0 => continue,
-            1 => return Ok(found.remove(0)),
-            _ => {
-                return Err(Error::failed(format!(
-                    "More than one recurring payment has the {column} \"{given}\"; give its id instead."
-                )));
-            }
+        let mut found = load(conn, &format!("{column} = ?1 COLLATE NOCASE"), [given])?;
+        if found.len() > 1 {
+            return Err(Error::failed(format!(
+                "More than one recurring payment has the {column} \"{given}\"; give its id instead."
+            )));
+        }
+        if let Some(payment) = found.pop() {
+            return Ok(payment);
         }
     }
     Err(Error::failed(format!(
@@ -97,15 +125,28 @@ pub fn resolve(conn: &Connection, given: &str) -> Result<Payment> {
     )))
 }
 
+#[derive(Serialize)]
 pub struct Standing {
+    pub id: i64,
+    pub name: String,
+    merchant: String,
+    status: Status,
+    pub frequency: Frequency,
+    match_mode: &'static str,
+    reference_amount: Value,
+    amount_mode: &'static str,
+    anchor_date: Option<Date>,
+    pub card: Option<String>,
+    pub category: Option<String>,
+    pub account: Option<String>,
+    #[serde(serialize_with = "as_dollars")]
+    pub amount: i64,
+    #[serde(serialize_with = "as_dollars")]
+    pub monthly: i64,
+    charges: usize,
     pub last_charge: Option<Date>,
     pub next_charge: Option<Date>,
     pub overdue: bool,
-    pub amount_cents: i64,
-    pub monthly_cents: i64,
-    pub charges: usize,
-    pub category: Option<String>,
-    pub account: Option<String>,
 }
 
 struct Charge {
@@ -115,110 +156,70 @@ struct Charge {
     category: String,
 }
 
-fn charges(conn: &Connection, id: i64) -> Result<Vec<Charge>> {
-    let mut statement = conn.prepare(
+pub fn standing(conn: &Connection, payment: Payment, on: Date) -> Result<Standing> {
+    let charges = db::rows(
+        conn,
         "SELECT t.date, -t.amount_cents, a.name, c.name FROM transactions t
          JOIN accounts a ON a.id = t.account_id JOIN categories c ON c.id = t.category_id
          WHERE t.recurring_id = ?1 ORDER BY t.date DESC, t.id DESC",
-    )?;
-    let charges = statement
-        .query_map([id], |row| {
+        [payment.id],
+        |row| {
             Ok(Charge {
                 date: row.get(0)?,
                 amount_cents: row.get(1)?,
                 account: row.get(2)?,
                 category: row.get(3)?,
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(charges)
-}
-
-pub fn standing(conn: &Connection, payment: &Payment, on: Date) -> Result<Standing> {
-    let linked = charges(conn, payment.id)?;
-    let latest = linked.first();
-    let last_charge = latest.map(|charge| charge.date);
+        },
+    )?;
     let year_ago = add_months(on, -12);
-    let recent: Vec<i64> = linked
+    let past_year: Vec<i64> = charges
         .iter()
         .filter(|charge| charge.date > year_ago)
         .map(|charge| charge.amount_cents)
         .collect();
-    let fallback = payment
-        .manual_cents
-        .or(payment.reference_cents)
-        .unwrap_or(0);
-    let amount_cents = match latest {
-        Some(_) if payment.card_id.is_some() => fallback,
-        Some(_) if payment.average && !recent.is_empty() => {
-            money::share(recent.iter().sum(), recent.len() as i64)
+    let count = charges.len();
+    let latest = charges.into_iter().next();
+    let amount = match (&latest, payment.rule) {
+        (Some(_), Rule::Any | Rule::Near(_)) if payment.average && !past_year.is_empty() => {
+            share(past_year.iter().sum(), past_year.len() as i64)
         }
-        Some(latest) => latest.amount_cents,
-        None => fallback,
+        (Some(charge), Rule::Any | Rule::Near(_)) => charge.amount_cents,
+        (None, _) | (_, Rule::CardFee { .. }) => payment
+            .manual_cents
+            .or(payment.reference_cents)
+            .unwrap_or(0),
     };
-    let active = payment.status == "active";
-    let quiet_since = last_charge.max(payment.checked);
-    let overdue = active
-        && last_charge.is_some()
-        && quiet_since.is_some_and(|since| payment.frequency.overdue(since, on));
+    let last_charge = latest.as_ref().map(|charge| charge.date);
+    let (category, account) = match latest {
+        Some(charge) => (Some(charge.category), Some(charge.account)),
+        None => (payment.category, payment.account),
+    };
+    let active = payment.status == Status::Active;
+    let frequency = payment.frequency;
     Ok(Standing {
+        id: payment.id,
+        name: payment.name,
+        merchant: payment.merchant,
+        status: payment.status,
+        frequency,
+        match_mode: payment.rule.match_mode(),
+        reference_amount: payment.reference_cents.map_or(Value::Null, dollars),
+        amount_mode: if payment.average { "average" } else { "latest" },
+        anchor_date: payment.anchor,
+        card: payment.card,
+        category,
+        account,
+        amount,
+        monthly: frequency.monthly(amount),
+        charges: count,
         last_charge,
         next_charge: active
-            .then(|| {
-                payment
-                    .frequency
-                    .next_charge(last_charge, payment.anchor, on)
-            })
+            .then(|| frequency.next_charge(last_charge, payment.anchor, on))
             .flatten(),
-        overdue,
-        amount_cents,
-        monthly_cents: payment.frequency.monthly(amount_cents),
-        charges: linked.len(),
-        category: match latest {
-            Some(charge) => Some(charge.category.clone()),
-            None => name_of(conn, "categories", payment.category_id)?,
-        },
-        account: match latest {
-            Some(charge) => Some(charge.account.clone()),
-            None => name_of(conn, "accounts", payment.account_id)?,
-        },
+        overdue: active
+            && last_charge.is_some_and(|last| {
+                frequency.overdue(payment.checked.map_or(last, |day| day.max(last)), on)
+            }),
     })
-}
-
-fn name_of(conn: &Connection, table: &str, id: Option<i64>) -> Result<Option<String>> {
-    let Some(id) = id else {
-        return Ok(None);
-    };
-    Ok(conn
-        .query_row(
-            &format!("SELECT name FROM {table} WHERE id = ?1"),
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-pub fn describe(conn: &Connection, payment: &Payment, on: Date) -> Result<Value> {
-    let standing = standing(conn, payment, on)?;
-    let text = |date: Option<Date>| date.map(|date| date.to_string());
-    Ok(json!({
-        "id": payment.id,
-        "name": payment.name,
-        "merchant": payment.merchant,
-        "status": payment.status,
-        "frequency": payment.frequency.name(),
-        "match_mode": if payment.near_only { "near" } else { "any" },
-        "reference_amount": payment.reference_cents.map(dollars),
-        "amount_mode": if payment.average { "average" } else { "latest" },
-        "anchor_date": text(payment.anchor),
-        "card": name_of(conn, "accounts", payment.card_id)?,
-        "category": standing.category,
-        "account": standing.account,
-        "amount": dollars(standing.amount_cents),
-        "monthly": dollars(standing.monthly_cents),
-        "charges": standing.charges,
-        "last_charge": text(standing.last_charge),
-        "next_charge": text(standing.next_charge),
-        "overdue": standing.overdue,
-    }))
 }

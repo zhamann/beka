@@ -1,3 +1,4 @@
+use serde::{Serialize, Serializer};
 use serde_json::{Number, Value};
 
 pub fn parse_dollars(input: &str) -> Result<i64, String> {
@@ -66,6 +67,10 @@ fn grouped(whole: u64) -> String {
         text.push(digit);
     }
     text
+}
+
+pub fn as_dollars<S: Serializer>(cents: &i64, serializer: S) -> Result<S::Ok, S::Error> {
+    dollars(*cents).serialize(serializer)
 }
 
 pub fn dollars(cents: i64) -> Value {

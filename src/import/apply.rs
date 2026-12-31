@@ -212,7 +212,6 @@ pub fn import(context: &Context, input: &Input) -> Result<Value> {
         }));
     }
     let linked = link::link_all(conn)?;
-    let candidates = detect::candidates(conn, on)?;
     let skipped_rows: Vec<Value> = rows
         .iter()
         .zip(&skipped)
@@ -227,7 +226,7 @@ pub fn import(context: &Context, input: &Input) -> Result<Value> {
         "possible_duplicates": possible_duplicates,
         "unusual_categories": unusual_categories,
         "linked_to_recurring": linked,
-        "recurring_candidates": candidates.iter().map(detect::Candidate::describe).collect::<Vec<_>>(),
+        "recurring_candidates": detect::candidates(conn, on)?,
     }))
 }
 

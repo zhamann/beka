@@ -1,81 +1,67 @@
 use jiff::civil::Date;
-use serde_json::Value;
 
-use super::page::{Page, cents, date, document, escape, items, long, plural, sheet, text};
+use super::page::{Page, document, escape, long, plural, sheet};
 use crate::money::format_money;
+use crate::recurring::payments::Standing;
 
 const OVERDUE: &str = "<span class=\"badge\">Overdue</span>";
 
-fn when(value: &Value, on: Date) -> String {
-    match date(value) {
-        Some(day) if day.year() == on.year() => day.strftime("%b %-d").to_string(),
-        Some(day) => day.strftime("%b %-d, %Y").to_string(),
-        None => "\u{2014}".to_string(),
-    }
+fn when(day: Option<Date>, on: Date) -> String {
+    let Some(day) = day else {
+        return "\u{2014}".to_string();
+    };
+    let format = if day.year() == on.year() {
+        "%b %-d"
+    } else {
+        "%b %-d, %Y"
+    };
+    day.strftime(format).to_string()
 }
 
-fn details(payment: &Value) -> String {
-    let frequency = text(&payment["frequency"]);
-    let mut parts = vec![format!(
-        "{}{}",
-        frequency.get(..1).unwrap_or_default().to_uppercase(),
-        frequency.get(1..).unwrap_or_default()
-    )];
-    if payment["card"].is_string() {
-        parts.push("Card fee".to_string());
-    } else if let Some(category) = payment["category"].as_str() {
-        parts.push(category.to_string());
-    }
-    parts.extend(payment["account"].as_str().map(ToString::to_string));
+fn details(payment: &Standing) -> String {
+    let kind = match &payment.card {
+        Some(_) => Some("Card fee"),
+        None => payment.category.as_deref(),
+    };
+    let mut parts = vec![format!("{:?}", payment.frequency)];
+    parts.extend(
+        [kind, payment.account.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(String::from),
+    );
     escape(&parts.join(", "))
 }
 
-fn row(payment: &Value, on: Date) -> String {
-    let overdue = payment["overdue"].as_bool().unwrap_or(false);
-    let next = when(&payment["next_charge"], on);
-    let next = if overdue {
-        format!("{next} {OVERDUE}")
+fn row(payment: &Standing, on: Date) -> String {
+    let next = when(payment.next_charge, on);
+    let (class, next) = if payment.overdue {
+        (" class=\"overdue\"", format!("{next} {OVERDUE}"))
     } else {
-        next
+        ("", next)
     };
     format!(
         r#"<tr{class}><th scope="row" class="stack"><span class="name">{name}</span><span class="muted">{details}</span><span class="muted narrow-only">Next {next}</span></th><td class="wide-only">{last}</td><td class="wide-only">{next}</td><td class="num wide-only">{amount}</td><td class="num">{monthly}</td></tr>"#,
-        class = if overdue { " class=\"overdue\"" } else { "" },
-        name = escape(text(&payment["name"])),
+        name = escape(&payment.name),
         details = details(payment),
-        last = when(&payment["last_charge"], on),
-        amount = format_money(cents(&payment["amount"])),
-        monthly = format_money(cents(&payment["monthly"])),
+        last = when(payment.last_charge, on),
+        amount = format_money(payment.amount),
+        monthly = format_money(payment.monthly),
     )
 }
 
-fn overdue(payments: &[&Value], on: Date) -> String {
-    let rows: String = payments
+pub fn page(payments: &[Standing], on: Date) -> String {
+    let monthly = payments.iter().map(|payment| payment.monthly).sum();
+    let late: String = payments
         .iter()
+        .filter(|payment| payment.overdue)
         .map(|payment| {
             format!(
                 "<li><span class=\"stack\"><span class=\"name\">{}</span><span class=\"muted\">Last charged {}</span></span>{OVERDUE}</li>",
-                escape(text(&payment["name"])),
-                when(&payment["last_charge"], on)
+                escape(&payment.name),
+                when(payment.last_charge, on)
             )
         })
-        .collect();
-    sheet(
-        "Did these end?",
-        "Their expected charges haven't shown up.",
-        &format!("<ul class=\"statement\">{rows}</ul>"),
-    )
-}
-
-pub fn page(payments: &Value, on: Date) -> String {
-    let payments = items(payments);
-    let monthly: i64 = payments
-        .iter()
-        .map(|payment| cents(&payment["monthly"]))
-        .sum();
-    let late: Vec<&Value> = payments
-        .iter()
-        .filter(|payment| payment["overdue"] == true)
         .collect();
     let mut sections = vec![sheet(
         "Every month",
@@ -87,7 +73,11 @@ pub fn page(payments: &Value, on: Date) -> String {
         ),
     )];
     if !late.is_empty() {
-        sections.push(overdue(&late, on));
+        sections.push(sheet(
+            "Did these end?",
+            "Their expected charges haven't shown up.",
+            &format!("<ul class=\"statement\">{late}</ul>"),
+        ));
     }
     let rows: String = payments.iter().map(|payment| row(payment, on)).collect();
     sections.push(sheet(

@@ -13,8 +13,9 @@ categories = ["command-line-utilities"]
 [dependencies]
 clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 dirs = "7.0.0"
-jiff = "1.1.1"
+jiff = { version = "1.1.1", features = ["serde"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "hooks", "jiff"] }
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
 strsim = "0.11.1"
 

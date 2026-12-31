@@ -4,42 +4,26 @@ pub mod link;
 pub mod payments;
 pub mod schedule;
 
-use serde_json::Value;
+use serde_json::json;
 
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
 use crate::on;
 use crate::records::tables;
+use payments::Standing;
 use schedule::FREQUENCIES;
 
-const STATUSES: &[&str] = &["active", "ended", "dismissed"];
-
-pub fn list(context: &Context, input: &Input) -> Result<Value> {
-    let conn = context.conn;
+pub fn list(context: &Context, input: &Input) -> Result<Vec<Standing>> {
     let on = on::day(context, input);
     let status = input.text("status").unwrap_or("active");
-    let found = match status {
-        "all" => payments::load(conn, payments::SHOWN, &[])?,
-        _ => payments::load(
-            conn,
-            &format!("{} AND status = ?1", payments::SHOWN),
-            &[status],
-        )?,
-    };
-    let described = found
-        .iter()
-        .map(|payment| payments::describe(conn, payment, on))
-        .collect::<Result<_>>()?;
-    Ok(Value::Array(described))
-}
-
-fn detect(context: &Context, input: &Input) -> Result<Value> {
-    let conn = context.conn;
-    let on = on::day(context, input);
-    let found = detect::candidates(conn, on)?;
-    Ok(Value::Array(
-        found.iter().map(detect::Candidate::describe).collect(),
-    ))
+    payments::load(
+        context.conn,
+        &format!("{} AND ?1 IN (status, 'all')", payments::SHOWN),
+        [status],
+    )?
+    .into_iter()
+    .map(|payment| payments::standing(context.conn, payment, on))
+    .collect()
 }
 
 fn transactions_field() -> Field {
@@ -55,7 +39,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(
             "recurring",
             "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue. To show it to a person, draw it with `beka render recurring`.",
-            Handler::Read(Box::new(list)),
+            Handler::Read(Box::new(|context, input| Ok(json!(list(context, input)?)))),
         )
         .keywords("bills subscriptions overdue due late monthly upcoming next charge autopay")
         .fields([
@@ -69,7 +53,10 @@ pub fn commands() -> Vec<Command> {
         Command::new(
             "recurring detect",
             "Find charges that repeat on a schedule but aren't recurring payments yet. Nothing is saved; add the real ones with recurring add.",
-            Handler::Read(Box::new(detect)),
+            Handler::Read(Box::new(|context, input| {
+                let on = on::day(context, input);
+                Ok(json!(detect::candidates(context.conn, on)?))
+            })),
         )
         .keywords("find suggest subscriptions bills repeating candidates discover")
         .fields([on::field()]),
@@ -140,7 +127,7 @@ pub fn commands() -> Vec<Command> {
             ),
             Field::positional(
                 "status",
-                Kind::Choice(STATUSES),
+                Kind::Choice(&["active", "ended", "dismissed"]),
                 "active, ended or dismissed.",
             ),
         ]),

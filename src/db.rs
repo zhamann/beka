@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::types::Type;
+use rusqlite::{Connection, OpenFlags, Params, Row};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::activity;
 use crate::error::{Error, Result};
@@ -34,6 +37,20 @@ pub fn open_read_only(path: &Path) -> Result<Connection> {
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
+}
+
+pub fn rows<T>(
+    conn: &Connection,
+    sql: &str,
+    params: impl Params,
+    read: impl FnMut(&Row) -> rusqlite::Result<T>,
+) -> rusqlite::Result<Vec<T>> {
+    conn.prepare(sql)?.query_map(params, read)?.collect()
+}
+
+pub fn named<T: DeserializeOwned>(row: &Row, column: &str) -> rusqlite::Result<T> {
+    serde_json::from_value(Value::String(row.get(column)?))
+        .map_err(|error| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error)))
 }
 
 fn existing(path: &Path, flags: OpenFlags) -> Result<Connection> {
