@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
+use crate::csv::{self, Record};
+use crate::dates;
 use crate::error::{Error, Result};
-use crate::{csv, dates};
 
 pub const COLUMNS: [&str; 6] = [
     "date",
@@ -103,6 +104,7 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
     let header: Vec<String> = lines
         .next()
         .ok_or_else(|| Error::failed("The file is empty."))?
+        .values
         .iter()
         .map(|name| name.trim().to_lowercase())
         .collect();
@@ -122,7 +124,7 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
             COLUMNS.join(", ")
         )));
     }
-    let lines: Vec<Vec<String>> = lines.collect();
+    let lines: Vec<Record> = lines.collect();
     if lines.len() > ROW_LIMIT {
         return Err(Error::failed(format!(
             "Import at most {ROW_LIMIT} rows at a time."
@@ -132,8 +134,7 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
     let accounts = named(conn, "SELECT id, name FROM accounts")?;
     let mut rows = Vec::new();
     let mut problems = Vec::new();
-    for (index, values) in lines.iter().enumerate() {
-        let line = index + 2;
+    for Record { line, values } in &lines {
         let column = |name: &str| {
             header
                 .iter()
@@ -171,7 +172,7 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
         match (date, amount, category, account, errors.is_empty()) {
             (Some(date), Some(amount_cents), Some(category), Some(account), true) => {
                 rows.push(Row {
-                    line,
+                    line: *line,
                     date,
                     merchant,
                     description: column("description"),

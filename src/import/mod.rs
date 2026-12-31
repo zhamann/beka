@@ -95,7 +95,8 @@ mod tests {
         std::fs::write(
             &path,
             "date,merchant,description,amount,category,account,notes\n\
-             2026-04-05,Netflix,NETFLIX,-15.49,Uncategorized,Checking,\n\
+             2026-04-05,Netflix,\"NET\nFLIX\",-15.49,Uncategorized,Checking,\n\
+             \n\
              2026-04-06,Netflix,NETFLIX,-15.49,Uncategorized,Checking,annual plan\n\
              2026-13-01,Netflix,NETFLIX,abc,Uncategorized,Savings,\n",
         )
@@ -105,10 +106,10 @@ mod tests {
         assert_eq!(
             message,
             "Nothing was imported because the file has problems: \
-             line 3: it has notes, which transactions no longer keep; leave the notes column empty and save anything worth keeping with beka notes add; \
-             line 4: \"2026-13-01\" isn't a date like 2026-11-06; \
-             line 4: \"abc\" isn't an amount like -12.34; \
-             line 4: there's no account named \"Savings\"."
+             line 5: it has notes, which transactions no longer keep; leave the notes column empty and save anything worth keeping with beka notes add; \
+             line 6: \"2026-13-01\" isn't a date like 2026-11-06; \
+             line 6: \"abc\" isn't an amount like -12.34; \
+             line 6: there's no account named \"Savings\"."
         );
         assert_eq!(
             household.run("sql 'SELECT count(*) AS n FROM transactions'"),
