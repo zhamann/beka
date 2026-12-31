@@ -38,6 +38,14 @@ pub fn resolve(conn: &Connection, table: &Table, given: &str) -> Result<i64> {
     }
 }
 
+pub fn resolve_all(conn: &Connection, table: &Table, given: &str) -> Result<Vec<i64>> {
+    given
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .map(|word| resolve(conn, table, word))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

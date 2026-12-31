@@ -1,6 +1,8 @@
 use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::dates::{add_days, add_months, days_between};
+use crate::money::share;
 
 pub const FREQUENCIES: [&str; 6] = [
     "weekly",
@@ -11,7 +13,8 @@ pub const FREQUENCIES: [&str; 6] = [
     "yearly",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Frequency {
     Weekly,
     Biweekly,
@@ -19,6 +22,20 @@ pub enum Frequency {
     Quarterly,
     Semiannual,
     Yearly,
+}
+
+enum Every {
+    Days(i64),
+    Months(i64),
+}
+
+impl Every {
+    fn days(&self) -> f64 {
+        match self {
+            Self::Days(days) => *days as f64,
+            Self::Months(months) => *months as f64 * 30.4375,
+        }
+    }
 }
 
 impl Frequency {
@@ -31,39 +48,29 @@ impl Frequency {
         Self::Yearly,
     ];
 
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|frequency| frequency.name() == name)
-    }
-
-    pub fn name(self) -> &'static str {
-        FREQUENCIES[self as usize]
-    }
-
-    fn interval(self) -> (f64, f64) {
+    fn interval_and_tolerance(self) -> (Every, f64) {
         match self {
-            Self::Weekly => (7.0, 2.0),
-            Self::Biweekly => (14.0, 2.0),
-            Self::Monthly => (30.4, 5.0),
-            Self::Quarterly => (91.3, 12.0),
-            Self::Semiannual => (182.6, 20.0),
-            Self::Yearly => (365.25, 25.0),
+            Self::Weekly => (Every::Days(7), 2.0),
+            Self::Biweekly => (Every::Days(14), 2.0),
+            Self::Monthly => (Every::Months(1), 5.0),
+            Self::Quarterly => (Every::Months(3), 12.0),
+            Self::Semiannual => (Every::Months(6), 20.0),
+            Self::Yearly => (Every::Months(12), 25.0),
         }
     }
 
     pub fn fits(self, gap: i64) -> bool {
-        let (days, tolerance) = self.interval();
-        (gap as f64 - days).abs() <= tolerance
+        let (every, tolerance) = self.interval_and_tolerance();
+        (gap as f64 - every.days()).abs() <= tolerance
     }
 
     pub fn at_least_half(self, gap: i64) -> bool {
-        gap as f64 >= self.interval().0 / 2.0
+        gap as f64 >= self.interval_and_tolerance().0.days() / 2.0
     }
 
     pub fn overdue(self, from: Date, on: Date) -> bool {
-        let (days, tolerance) = self.interval();
-        days_between(from, on) as f64 > 2.0 * days + tolerance
+        let (every, tolerance) = self.interval_and_tolerance();
+        days_between(from, on) as f64 > 2.0 * every.days() + tolerance
     }
 
     pub fn is_rare(self) -> bool {
@@ -71,42 +78,35 @@ impl Frequency {
     }
 
     pub fn monthly(self, amount_cents: i64) -> i64 {
-        let times = match self {
-            Self::Weekly => 52,
-            Self::Biweekly => 26,
-            Self::Monthly => 12,
-            Self::Quarterly => 4,
-            Self::Semiannual => 2,
-            Self::Yearly => 1,
-        };
-        crate::money::share(amount_cents * times, 12)
+        match self.interval_and_tolerance().0 {
+            Every::Days(days) => share(amount_cents * 52 * 7 / days, 12),
+            Every::Months(months) => share(amount_cents, months),
+        }
     }
 
-    pub fn step(self, date: Date, times: i64) -> Date {
-        match self {
-            Self::Weekly => add_days(date, 7 * times),
-            Self::Biweekly => add_days(date, 14 * times),
-            Self::Monthly => add_months(date, times),
-            Self::Quarterly => add_months(date, 3 * times),
-            Self::Semiannual => add_months(date, 6 * times),
-            Self::Yearly => add_months(date, 12 * times),
+    fn step(self, date: Date, times: i64) -> Date {
+        match self.interval_and_tolerance().0 {
+            Every::Days(days) => add_days(date, days * times),
+            Every::Months(months) => add_months(date, months * times),
         }
     }
 
     pub fn next_charge(self, last: Option<Date>, anchor: Option<Date>, on: Date) -> Option<Date> {
-        let (start, lowest) = match (last, anchor) {
-            (Some(last), _) => (last, 1),
-            (None, Some(anchor)) => (anchor, i64::MIN),
-            (None, None) => return None,
+        let after = |start| {
+            (1..)
+                .map(|times| self.step(start, times))
+                .find(|day| *day >= on)
         };
-        let mut times = lowest.max(0);
-        while self.step(start, times) < on {
-            times += 1;
+        match last.or(anchor.filter(|anchor| *anchor < on)) {
+            Some(start) => after(start),
+            None => {
+                let anchor = anchor?;
+                (0..)
+                    .map(|times| self.step(anchor, -times))
+                    .take_while(|day| *day >= on)
+                    .last()
+            }
         }
-        while times > lowest && self.step(start, times - 1) >= on {
-            times -= 1;
-        }
-        Some(self.step(start, times))
     }
 }
 
@@ -121,12 +121,14 @@ pub fn median(values: &[i64]) -> i64 {
     match (sorted.len() % 2, sorted.get(middle)) {
         (_, None) => 0,
         (1, Some(upper)) => *upper,
-        (_, Some(upper)) => crate::money::share(sorted[middle - 1] + upper, 2),
+        (_, Some(upper)) => share(sorted[middle - 1] + upper, 2),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn date(text: &str) -> Date {
@@ -205,6 +207,10 @@ mod tests {
         assert_eq!(median(&[1, 2]), 2);
         assert_eq!(median(&[]), 0);
         assert_eq!(Frequency::Yearly.monthly(13900), 1158);
-        assert_eq!(Frequency::parse("biweekly"), Some(Frequency::Biweekly));
+    }
+
+    #[test]
+    fn offers_every_frequency_by_name() {
+        assert_eq!(json!(Frequency::ALL), json!(FREQUENCIES));
     }
 }

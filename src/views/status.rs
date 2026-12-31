@@ -6,7 +6,7 @@ use crate::command::{Context, Input};
 use crate::dates::Month;
 use crate::error::Result;
 use crate::on;
-use crate::recurring::payments;
+use crate::recurring::payments::{self, Standing};
 
 fn transactions(conn: &Connection, on: Date) -> Result<Option<Value>> {
     let latest: Option<Date> =
@@ -49,20 +49,18 @@ fn uncategorized(conn: &Connection) -> Result<Option<Value>> {
 }
 
 fn overdue(conn: &Connection, on: Date) -> Result<Vec<Value>> {
+    let active = format!("{} AND status = 'active'", payments::SHOWN);
     let mut found = Vec::new();
-    for payment in payments::load(
-        conn,
-        &format!("{} AND status = 'active'", payments::SHOWN),
-        &[],
-    )? {
-        let standing = payments::standing(conn, &payment, on)?;
+    for payment in payments::load(conn, &active, [])? {
+        let standing = payments::standing(conn, payment, on)?;
         if let (true, Some(last)) = (standing.overdue, standing.last_charge) {
+            let Standing { id, name, .. } = standing;
             found.push(json!({
                 "kind": "recurring-overdue",
-                "message": format!("{} hasn't charged since {last}. Did it end?", payment.name),
-                "payment": payment.name,
-                "last_charge": last.to_string(),
-                "fix": format!("beka recurring set-status {} ended, or active if it's still charging", payment.id),
+                "message": format!("{name} hasn't charged since {last}. Did it end?"),
+                "payment": name,
+                "last_charge": last,
+                "fix": format!("beka recurring set-status {id} ended, or active if it's still charging"),
             }));
         }
     }

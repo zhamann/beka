@@ -7,14 +7,6 @@ use crate::error::{Error, Result};
 use crate::records::{refs, tables};
 use crate::recurring::link;
 
-fn ids(context: &Context, given: &str) -> Result<Vec<Sql>> {
-    given
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|word| !word.is_empty())
-        .map(|word| refs::resolve(context.conn, &tables::TRANSACTIONS, word).map(Sql::Integer))
-        .collect()
-}
-
 fn recategorize(context: &Context, input: &Input) -> Result<Value> {
     let conn = context.conn;
     let category = refs::resolve(
@@ -26,9 +18,9 @@ fn recategorize(context: &Context, input: &Input) -> Result<Value> {
     let mut values = Vec::new();
     match (input.text("ids"), input.text("merchant")) {
         (Some(given), None) => {
-            let found = ids(context, given)?;
+            let found = refs::resolve_all(conn, &tables::TRANSACTIONS, given)?;
             conditions.push(format!("id IN ({})", vec!["?"; found.len()].join(", ")));
-            values.extend(found);
+            values.extend(found.into_iter().map(Sql::Integer));
         }
         (None, Some(merchant)) => {
             conditions.push("merchant = ? COLLATE NOCASE".to_string());
