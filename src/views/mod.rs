@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
+use crate::records::tables;
 use crate::{notes, on};
 
 type View = fn(&Context, &Input) -> Result<Value>;
@@ -19,61 +20,41 @@ fn with_notes(view: View) -> Handler {
     }))
 }
 
-pub fn monthly(command: Command) -> Command {
-    let [from, to] = on::month_fields();
-    command.field(from).field(to).field(on::field())
-}
-
 pub fn commands() -> Vec<Command> {
     vec![
-        monthly(
-            Command::new(
-                "overview",
-                "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months. Every note comes along, since notes hold what the records don't show yet. To show it to a person, draw it with `beka render overview`.",
-                with_notes(overview::overview),
-            )
-            .keywords(&[
-                "summary", "cash", "flow", "left", "over", "saved", "save", "month", "budget",
-                "net", "dashboard",
-            ]),
-        ),
-        monthly(
-            Command::new(
-                "spending",
-                "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months, with every note. To show it to a person, draw it with `beka render spending`.",
-                with_notes(spending::spending),
-            )
-            .keywords(&[
-                "spend", "spent", "category", "categories", "groceries", "dining", "month",
-                "expenses", "cost", "much", "budget", "show", "breakdown", "break",
-            ])
-            .field(Field::flag(
-                "category",
-                Kind::Reference("categories"),
-                "Show only this category, by id or name.",
-            )),
-        ),
-        monthly(
-            Command::new(
-                "income",
-                "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total. Every note comes along too. To show it to a person, draw it with `beka render income`.",
-                with_notes(income::income),
-            )
-            .keywords(&[
-                "paycheck", "paystub", "salary", "earned", "wages", "deposits", "pay", "taxes",
-                "withholding",
-            ]),
-        ),
+        Command::new(
+            "overview",
+            "Each month's income (transactions in an income category, so paycheck deposits count and paystubs don't), recurring payments, other spending and what was left over, with the average over complete months. Every note comes along, since notes hold what the records don't show yet. To show it to a person, draw it with `beka render overview`.",
+            with_notes(overview::overview),
+        )
+        .keywords("summary cash flow left over saved save month budget net dashboard")
+        .fields(on::fields()),
+        Command::new(
+            "spending",
+            "Spending by month and category, each with the part that went to recurring payments, and each category's average over complete months, with every note. To show it to a person, draw it with `beka render spending`.",
+            with_notes(spending::spending),
+        )
+        .keywords("spend spent category categories groceries dining month expenses cost much budget show breakdown break")
+        .fields([Field::optional(
+            "category",
+            Kind::Reference(&tables::CATEGORIES),
+            "Show only this category, by id or name.",
+        )])
+        .fields(on::fields()),
+        Command::new(
+            "income",
+            "Income by month: the total and each merchant's income transactions, with that month's paystubs by job alongside (gross, lines totaled by name, net) to explain the paychecks. Paystubs never add to the total. Every note comes along too. To show it to a person, draw it with `beka render income`.",
+            with_notes(income::income),
+        )
+        .keywords("paycheck paystub salary earned wages deposits pay taxes withholding")
+        .fields(on::fields()),
         Command::new(
             "status",
             "What needs attention: transactions not imported lately, uncategorized transactions and recurring payments that are overdue, and every note.",
             with_notes(status::status),
         )
-        .keywords(&[
-            "reminders", "stale", "attention", "todo", "overdue", "missing", "fresh", "check",
-            "late",
-        ])
-        .field(on::field()),
+        .keywords("reminders stale attention todo overdue missing fresh check late")
+        .fields([on::field()]),
     ]
 }
 

@@ -1,15 +1,15 @@
 use rusqlite::Connection;
 
-use super::tables;
+use super::{Table, tables};
 
-pub fn describe(conn: &Connection, table: &str, id: i64) -> rusqlite::Result<String> {
+pub fn describe(conn: &Connection, table: &Table, id: i64) -> rusqlite::Result<String> {
     let mut statement = conn.prepare(
         "SELECT t.name, k.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS k
          WHERE t.type = 'table' AND k.\"table\" = ?1 AND k.on_delete IN ('RESTRICT', 'NO ACTION')
          ORDER BY t.name",
     )?;
     let links: Vec<(String, String)> = statement
-        .query_map([table], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .query_map([table.name], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut uses = Vec::new();
     for (source, column) in links {
@@ -19,16 +19,21 @@ pub fn describe(conn: &Connection, table: &str, id: i64) -> rusqlite::Result<Str
             |row| row.get(0),
         )?;
         if count > 0 {
-            uses.push(tables::counted(&source, count));
+            let noun = if count == 1 {
+                tables::singular(&source)
+            } else {
+                &source
+            };
+            uses.push(format!("{count} {noun}"));
         }
     }
-    let singular = tables::singular(table);
+    let singular = table.singular;
     Ok(if uses.is_empty() {
         format!("Other records still use {singular} {id}.")
     } else {
         format!(
             "{} {id} is still used by {}; move or remove those first.",
-            capitalized(&singular),
+            capitalized(singular),
             joined(&uses)
         )
     })
@@ -67,11 +72,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            describe(&conn, "accounts", 1).unwrap(),
+            describe(&conn, &tables::ACCOUNTS, 1).unwrap(),
             "Account 1 is still used by 1 job and 2 transactions; move or remove those first."
         );
         assert_eq!(
-            describe(&conn, "members", 1).unwrap(),
+            describe(&conn, &tables::MEMBERS, 1).unwrap(),
             "Member 1 is still used by 1 account and 1 job; move or remove those first."
         );
     }

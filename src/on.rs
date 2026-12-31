@@ -5,7 +5,7 @@ use crate::dates::Month;
 use crate::error::{Error, Result};
 
 pub fn field() -> Field {
-    Field::flag(
+    Field::optional(
         "on",
         Kind::Date,
         "Show things as of this day instead of today.",
@@ -16,18 +16,19 @@ pub fn day(context: &Context, input: &Input) -> Date {
     input.date("on").unwrap_or(context.today)
 }
 
-pub fn month_fields() -> [Field; 2] {
+pub fn fields() -> [Field; 3] {
     [
-        Field::flag(
+        Field::optional(
             "from",
             Kind::Text,
             "The first month to show, as YYYY-MM; 12 months before --on's month when left out.",
         ),
-        Field::flag(
+        Field::optional(
             "to",
             Kind::Text,
             "The last month to show, as YYYY-MM; --on's month when left out, and never later.",
         ),
+        field(),
     ]
 }
 

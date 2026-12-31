@@ -2,8 +2,8 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use serde_json::Value;
 
-use super::{Column, Table, dependents, refs, tables};
-use crate::command::{Context, Given, Input, Kind};
+use super::{Table, dependents, refs, tables};
+use crate::command::{Context, Field, Given, Input, Kind, Need};
 use crate::constraint;
 use crate::error::{Error, Result};
 use crate::present;
@@ -13,14 +13,14 @@ pub const DEFAULT_LIMIT: i64 = 100;
 pub fn add(table: &Table, context: &Context, input: &Input) -> Result<Value> {
     let mut names = Vec::new();
     let mut values = Vec::new();
-    for column in table.columns {
-        let given = match (input.get(column.flag), column.default) {
+    for field in table.fields {
+        let given = match (input.get(field.name), field.need) {
             (Some(given), _) => given.clone(),
-            (None, Some(default)) => Given::Text(default.to_string()),
-            (None, None) => continue,
+            (None, Need::Default(default)) => Given::Text(default.to_string()),
+            (None, Need::Optional | Need::Required | Need::Positional) => continue,
         };
-        names.push(format!("\"{}\"", column.column));
-        values.push(sql_value(context.conn, column, &given)?);
+        names.push(format!("\"{}\"", field.column()));
+        values.push(sql_value(context.conn, field, &given)?);
     }
     let placeholders = vec!["?"; values.len()].join(", ");
     let id: i64 = context.conn.query_row(
@@ -39,10 +39,10 @@ pub fn set(table: &Table, context: &Context, input: &Input) -> Result<Value> {
     let id = target(table, context.conn, input)?;
     let mut assignments = Vec::new();
     let mut values = Vec::new();
-    for column in table.columns {
-        if let Some(given) = input.get(column.flag) {
-            assignments.push(format!("\"{}\" = ?", column.column));
-            values.push(sql_value(context.conn, column, given)?);
+    for field in table.fields {
+        if let Some(given) = input.get(field.name) {
+            assignments.push(format!("\"{}\" = ?", field.column()));
+            values.push(sql_value(context.conn, field, given)?);
         }
     }
     if let Some(paragraph) = input.text("append-details") {
@@ -88,15 +88,15 @@ pub fn remove(table: &Table, context: &Context, input: &Input) -> Result<Value> 
     match deleted {
         Ok(_) => Ok(serde_json::json!({ "deleted": record })),
         Err(error) if constraint::is_foreign_key(&error) => Err(Error::failed(
-            dependents::describe(context.conn, table.name, id)?,
+            dependents::describe(context.conn, table, id)?,
         )),
         Err(error) => Err(error.into()),
     }
 }
 
-pub fn show(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
-    let id = target(table, conn, input)?;
-    get(table, conn, id)
+pub fn show(table: &Table, context: &Context, input: &Input) -> Result<Value> {
+    let id = target(table, context.conn, input)?;
+    get(table, context.conn, id)
 }
 
 pub fn get(table: &Table, conn: &Connection, id: i64) -> Result<Value> {
@@ -110,15 +110,16 @@ pub fn get(table: &Table, conn: &Connection, id: i64) -> Result<Value> {
     .ok_or_else(|| Error::failed(format!("There's no {} {id}.", table.singular)))
 }
 
-pub fn list(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
+pub fn list(table: &Table, context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let mut conditions = Vec::new();
     let mut values = Vec::new();
-    for column in table.columns {
-        let Some(given) = input.get(column.flag) else {
+    for field in table.fields {
+        let Some(given) = input.get(field.name) else {
             continue;
         };
-        let name = column.column;
-        match (column.kind, given) {
+        let name = field.column();
+        match (field.kind, given) {
             (_, Given::Clear) => conditions.push(format!("\"{name}\" IS NULL")),
             (Kind::Text, Given::Text(text)) => {
                 conditions.push(format!("instr(lower(\"{name}\"), lower(?)) > 0"));
@@ -126,14 +127,14 @@ pub fn list(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
             }
             _ => {
                 conditions.push(format!("\"{name}\" = ?"));
-                values.push(sql_value(conn, column, given)?);
+                values.push(sql_value(conn, field, given)?);
             }
         }
     }
-    if let Some(date) = table.date_column() {
+    if let Some(date) = table.date_field() {
         for (flag, operator) in [("from", ">="), ("to", "<=")] {
             if let Some(day) = input.date(flag) {
-                conditions.push(format!("\"{}\" {operator} ?", date.column));
+                conditions.push(format!("\"{}\" {operator} ?", date.column()));
                 values.push(Sql::Text(day.to_string()));
             }
         }
@@ -163,7 +164,7 @@ fn target(table: &Table, conn: &Connection, input: &Input) -> Result<i64> {
     let given = input
         .text("id")
         .ok_or_else(|| Error::usage(format!("Say which {} by its id.", table.singular)))?;
-    refs::resolve(conn, table.name, given)
+    refs::resolve(conn, table, given)
 }
 
 fn finish_write(table: &Table, context: &Context, id: i64) -> Result<Value> {
@@ -173,8 +174,8 @@ fn finish_write(table: &Table, context: &Context, id: i64) -> Result<Value> {
     get(table, context.conn, id)
 }
 
-fn sql_value(conn: &Connection, column: &Column, given: &Given) -> Result<Sql> {
-    Ok(match (column.kind, given) {
+fn sql_value(conn: &Connection, field: &Field, given: &Given) -> Result<Sql> {
+    Ok(match (field.kind, given) {
         (_, Given::Clear) => Sql::Null,
         (Kind::Reference(table), Given::Text(text)) => {
             Sql::Integer(refs::resolve(conn, table, text)?)

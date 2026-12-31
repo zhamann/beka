@@ -1,16 +1,18 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use clap::builder::{PossibleValuesParser, TypedValueParser};
+use clap::builder::{BoolValueParser, PossibleValuesParser, TypedValueParser};
 use clap::{Arg, ArgAction, ArgMatches};
 use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::error::Result;
+use crate::records::Table;
 use crate::{dates, lines, money};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy)]
 pub enum Kind {
     Text,
     Integer,
@@ -19,11 +21,29 @@ pub enum Kind {
     Date,
     Bool,
     Choice(&'static [&'static str]),
-    Reference(&'static str),
+    Reference(&'static Table),
     Lines,
     Words,
     Ids,
     Switch,
+}
+
+impl Kind {
+    fn labels(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Text | Self::Words => ("string", "TEXT"),
+            Self::Ids => ("string", "ID"),
+            Self::Integer => ("integer", "N"),
+            Self::Number => ("number", "NUMBER"),
+            Self::Money => ("dollars", "DOLLARS"),
+            Self::Date => ("date", "YYYY-MM-DD"),
+            Self::Bool => ("boolean", "true|false"),
+            Self::Switch => ("boolean", "TEXT"),
+            Self::Choice(_) => ("choice", "CHOICE"),
+            Self::Reference(_) => ("id or name", "ID|NAME"),
+            Self::Lines => ("paystub lines (JSON)", "JSON"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,41 +56,116 @@ pub enum Given {
     Clear,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Need {
+    Optional,
+    Default(&'static str),
+    Required,
+    Positional,
+}
+
 #[derive(Clone)]
 pub struct Field {
-    pub name: String,
+    pub name: &'static str,
     pub kind: Kind,
-    pub required: bool,
-    pub positional: bool,
-    pub description: String,
+    pub need: Need,
+    pub description: Cow<'static, str>,
 }
 
 impl Field {
-    pub fn flag(name: &str, kind: Kind, description: impl Into<String>) -> Self {
+    pub const fn new(
+        name: &'static str,
+        kind: Kind,
+        need: Need,
+        description: Cow<'static, str>,
+    ) -> Self {
         Self {
-            name: name.to_string(),
+            name,
             kind,
-            required: false,
-            positional: false,
-            description: description.into(),
+            need,
+            description,
         }
     }
 
-    pub fn positional(name: &str, kind: Kind, description: impl Into<String>) -> Self {
-        Self {
-            positional: true,
-            required: true,
-            ..Self::flag(name, kind, description)
+    pub const fn optional(name: &'static str, kind: Kind, description: &'static str) -> Self {
+        Self::new(name, kind, Need::Optional, Cow::Borrowed(description))
+    }
+
+    pub const fn required(name: &'static str, kind: Kind, description: &'static str) -> Self {
+        Self::new(name, kind, Need::Required, Cow::Borrowed(description))
+    }
+
+    pub const fn positional(name: &'static str, kind: Kind, description: &'static str) -> Self {
+        Self::new(name, kind, Need::Positional, Cow::Borrowed(description))
+    }
+
+    pub fn column(&self) -> String {
+        let name = self.name.replace('-', "_");
+        match self.kind {
+            Kind::Reference(_) => format!("{name}_id"),
+            Kind::Money => format!("{name}_cents"),
+            _ => name,
         }
     }
 
-    pub fn required(self) -> Self {
-        Self {
-            required: true,
-            ..self
+    fn is_required(&self) -> bool {
+        matches!(self.need, Need::Required | Need::Positional)
+    }
+
+    fn arg(&self) -> Arg {
+        let (_, placeholder) = self.kind.labels();
+        let arg = Arg::new(self.name)
+            .help(self.description.to_string())
+            .required(self.is_required());
+        let arg = match self.need {
+            Need::Positional => arg.value_name(self.name.to_uppercase()),
+            Need::Optional | Need::Default(_) | Need::Required => {
+                arg.long(self.name).value_name(placeholder)
+            }
+        };
+        match self.kind {
+            Kind::Switch => arg
+                .action(ArgAction::SetTrue)
+                .value_parser(BoolValueParser::new().map(Given::Bool)),
+            Kind::Words => arg.num_args(1..).allow_hyphen_values(true),
+            Kind::Ids => arg.num_args(1..),
+            Kind::Choice(choices) => {
+                arg.value_parser(PossibleValuesParser::new(choices).map(Given::Text))
+            }
+            kind => arg
+                .allow_negative_numbers(matches!(kind, Kind::Money | Kind::Number | Kind::Integer))
+                .value_parser(move |text: &str| parse(kind, text)),
         }
+    }
+
+    fn schema(&self) -> Value {
+        let (kind, _) = self.kind.labels();
+        let mut schema = json!({
+            "name": self.name,
+            "type": kind,
+            "required": self.is_required(),
+            "description": self.description,
+        });
+        if self.need == Need::Positional {
+            schema["positional"] = json!(true);
+        } else {
+            schema["flag"] = json!(format!("--{}", self.name));
+        }
+        if let Kind::Choice(choices) = self.kind {
+            schema["choices"] = json!(choices);
+        }
+        schema
     }
 }
+
+static CHANGE_FIELDS: [Field; 2] = [
+    Field::optional(
+        "dry-run",
+        Kind::Switch,
+        "Show what would change, then undo it.",
+    ),
+    Field::optional("force", Kind::Switch, "Confirm the delete; it's required."),
+];
 
 pub struct Context<'a> {
     pub conn: &'a Connection,
@@ -84,14 +179,14 @@ pub enum Handler {
     File(fn(&Path, &Input) -> Result<Value>),
     Read(Action),
     Write(Action),
+    Delete(Action),
 }
 
 pub struct Command {
     pub name: String,
     pub summary: String,
-    pub keywords: Vec<&'static str>,
+    pub keywords: String,
     pub fields: Vec<Field>,
-    pub destructive: bool,
     pub handler: Handler,
 }
 
@@ -100,82 +195,58 @@ impl Command {
         Self {
             name: name.into(),
             summary: summary.into(),
-            keywords: Vec::new(),
+            keywords: String::new(),
             fields: Vec::new(),
-            destructive: false,
             handler,
         }
     }
 
-    pub fn keywords(mut self, keywords: &[&'static str]) -> Self {
-        self.keywords.extend_from_slice(keywords);
+    pub fn keywords(mut self, keywords: &str) -> Self {
+        self.keywords = format!("{} {keywords}", self.keywords);
         self
     }
 
-    pub fn field(mut self, field: Field) -> Self {
-        self.fields.push(field);
+    pub fn fields(mut self, fields: impl IntoIterator<Item = Field>) -> Self {
+        self.fields.extend(fields);
         self
     }
 
-    pub fn destructive(mut self) -> Self {
-        self.destructive = true;
-        self
-    }
-
-    pub fn writes(&self) -> bool {
-        matches!(self.handler, Handler::Write(_))
-    }
-
-    pub fn all_fields(&self) -> Vec<Field> {
-        let mut fields = self.fields.clone();
-        if self.writes() {
-            fields.push(Field::flag(
-                "dry-run",
-                Kind::Switch,
-                "Show what would change, then undo it.",
-            ));
-        }
-        if self.destructive {
-            fields.push(Field::flag(
-                "force",
-                Kind::Switch,
-                "Confirm the delete; it's required.",
-            ));
-        }
-        fields
+    pub fn all_fields(&self) -> impl Iterator<Item = &Field> {
+        let added = match self.handler {
+            Handler::Catalog(_) | Handler::File(_) | Handler::Read(_) => 0,
+            Handler::Write(_) => 1,
+            Handler::Delete(_) => 2,
+        };
+        self.fields.iter().chain(&CHANGE_FIELDS[..added])
     }
 
     pub fn clap(&self, word: &str) -> clap::Command {
-        self.all_fields().iter().fold(
-            clap::Command::new(word.to_string()).about(self.summary.clone()),
-            |command, field| command.arg(arg(field)),
-        )
+        clap::Command::new(word.to_string())
+            .about(self.summary.clone())
+            .args(self.all_fields().map(Field::arg))
     }
 
     pub fn schema(&self) -> Value {
-        let fields: Vec<Value> = self.all_fields().iter().map(field_schema).collect();
+        let fields: Vec<Value> = self.all_fields().map(Field::schema).collect();
         json!({ "command": self.name, "summary": self.summary, "fields": fields })
     }
 
     pub fn input(&self, matches: &ArgMatches) -> Input {
-        let mut values = BTreeMap::new();
-        for field in self.all_fields() {
-            let given = match field.kind {
-                Kind::Switch => Some(Given::Bool(matches.get_flag(&field.name))),
-                Kind::Words | Kind::Ids => matches
-                    .get_many::<String>(&field.name)
-                    .map(|words| Given::Text(words.cloned().collect::<Vec<_>>().join(" "))),
-                _ => matches.get_one::<Given>(&field.name).cloned(),
-            };
-            if let Some(given) = given {
-                values.insert(field.name, given);
-            }
-        }
-        Input(values)
+        let given = |field: &Field| match field.kind {
+            Kind::Words | Kind::Ids => matches
+                .get_many::<String>(field.name)
+                .map(|words| Given::Text(words.cloned().collect::<Vec<_>>().join(" "))),
+            _ => matches.get_one::<Given>(field.name).cloned(),
+        };
+        Input(
+            self.all_fields()
+                .filter_map(|field| Some((field.name, given(field)?)))
+                .collect(),
+        )
     }
 }
 
-pub struct Input(pub BTreeMap<String, Given>);
+pub struct Input(pub BTreeMap<&'static str, Given>);
 
 impl Input {
     pub fn get(&self, name: &str) -> Option<&Given> {
@@ -208,47 +279,8 @@ impl Input {
     }
 }
 
-fn arg(field: &Field) -> Arg {
-    let arg = Arg::new(field.name.clone())
-        .help(field.description.clone())
-        .required(field.required);
-    let arg = if field.positional {
-        arg.value_name(field.name.to_uppercase())
-    } else {
-        arg.long(field.name.clone())
-            .value_name(value_name(field.kind))
-    };
-    match field.kind {
-        Kind::Switch => arg.action(ArgAction::SetTrue),
-        Kind::Words => arg.num_args(1..).allow_hyphen_values(true),
-        Kind::Ids => arg.num_args(1..),
-        Kind::Choice(choices) => {
-            arg.value_parser(PossibleValuesParser::new(choices).map(Given::Text))
-        }
-        kind @ (Kind::Money | Kind::Number | Kind::Integer) => arg
-            .allow_negative_numbers(true)
-            .value_parser(move |text: &str| parse(kind, text)),
-        kind => arg.value_parser(move |text: &str| parse(kind, text)),
-    }
-}
-
-fn value_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Money => "DOLLARS",
-        Kind::Date => "YYYY-MM-DD",
-        Kind::Bool => "true|false",
-        Kind::Integer => "N",
-        Kind::Number => "NUMBER",
-        Kind::Reference(_) => "ID|NAME",
-        Kind::Lines => "JSON",
-        Kind::Choice(_) => "CHOICE",
-        Kind::Ids => "ID",
-        _ => "TEXT",
-    }
-}
-
 fn parse(kind: Kind, text: &str) -> std::result::Result<Given, String> {
-    if text.is_empty() && kind != Kind::Text {
+    if text.is_empty() && !matches!(kind, Kind::Text) {
         return Ok(Given::Clear);
     }
     match kind {
@@ -270,39 +302,12 @@ fn parse(kind: Kind, text: &str) -> std::result::Result<Given, String> {
         },
         Kind::Date => dates::parse(text).map(Given::Date),
         Kind::Lines => lines::parse(text).map(Given::Text),
-        _ => Ok(Given::Text(text.to_string())),
-    }
-}
-
-fn field_schema(field: &Field) -> Value {
-    let mut schema = json!({
-        "name": field.name,
-        "type": type_name(field.kind),
-        "required": field.required,
-        "description": field.description,
-    });
-    if field.positional {
-        schema["positional"] = Value::Bool(true);
-    } else {
-        schema["flag"] = Value::String(format!("--{}", field.name));
-    }
-    if let Kind::Choice(choices) = field.kind {
-        schema["choices"] = json!(choices);
-    }
-    schema
-}
-
-fn type_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Text | Kind::Words | Kind::Ids => "string",
-        Kind::Integer => "integer",
-        Kind::Number => "number",
-        Kind::Money => "dollars",
-        Kind::Date => "date",
-        Kind::Bool | Kind::Switch => "boolean",
-        Kind::Choice(_) => "choice",
-        Kind::Reference(_) => "id or name",
-        Kind::Lines => "paystub lines (JSON)",
+        Kind::Text
+        | Kind::Choice(_)
+        | Kind::Reference(_)
+        | Kind::Words
+        | Kind::Ids
+        | Kind::Switch => Ok(Given::Text(text.to_string())),
     }
 }
 
@@ -314,16 +319,13 @@ mod tests {
         Command::new(
             "things add",
             "Add a thing.",
-            Handler::Write(Box::new(|_, _| Ok(Value::Null))),
+            Handler::Delete(Box::new(|_, _| Ok(Value::Null))),
         )
-        .field(Field::flag("name", Kind::Text, "Its name.").required())
-        .field(Field::flag("cost", Kind::Money, "What it cost."))
-        .field(Field::flag(
-            "size",
-            Kind::Choice(&["small", "big"]),
-            "How big.",
-        ))
-        .destructive()
+        .fields([
+            Field::required("name", Kind::Text, "Its name."),
+            Field::optional("cost", Kind::Money, "What it cost."),
+            Field::optional("size", Kind::Choice(&["small", "big"]), "How big."),
+        ])
     }
 
     #[test]

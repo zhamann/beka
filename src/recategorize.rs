@@ -4,14 +4,14 @@ use serde_json::{Value, json};
 
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::{Error, Result};
-use crate::records::refs;
+use crate::records::{refs, tables};
 use crate::recurring::link;
 
 fn ids(context: &Context, given: &str) -> Result<Vec<Sql>> {
     given
         .split(|c: char| c == ',' || c.is_whitespace())
         .filter(|word| !word.is_empty())
-        .map(|word| refs::resolve(context.conn, "transactions", word).map(Sql::Integer))
+        .map(|word| refs::resolve(context.conn, &tables::TRANSACTIONS, word).map(Sql::Integer))
         .collect()
 }
 
@@ -19,7 +19,7 @@ fn recategorize(context: &Context, input: &Input) -> Result<Value> {
     let conn = context.conn;
     let category = refs::resolve(
         conn,
-        "categories",
+        &tables::CATEGORIES,
         input.text("category").unwrap_or_default(),
     )?;
     let mut conditions = Vec::new();
@@ -42,7 +42,11 @@ fn recategorize(context: &Context, input: &Input) -> Result<Value> {
     }
     if let Some(from) = input.text("only-from") {
         conditions.push("category_id = ?".to_string());
-        values.push(Sql::Integer(refs::resolve(conn, "categories", from)?));
+        values.push(Sql::Integer(refs::resolve(
+            conn,
+            &tables::CATEGORIES,
+            from,
+        )?));
     }
     let mut statement = conn.prepare(&format!(
         "UPDATE transactions SET category_id = {category}
@@ -73,32 +77,29 @@ pub fn command() -> Command {
         "Move transactions to another category in bulk: by ids, or every transaction from a merchant.",
         Handler::Write(Box::new(recategorize)),
     )
-    .keywords(&[
-        "category", "categorize", "change", "move", "bulk", "fix", "uncategorized", "reassign",
-    ])
-    .field(
-        Field::flag(
+    .keywords("category categorize change move bulk fix uncategorized reassign")
+    .fields([
+        Field::required(
             "category",
-            Kind::Reference("categories"),
+            Kind::Reference(&tables::CATEGORIES),
             "The category to move them to, by id or name.",
-        )
-        .required(),
-    )
-    .field(Field::flag(
-        "ids",
-        Kind::Ids,
-        "Transaction ids, separated by spaces or commas.",
-    ))
-    .field(Field::flag(
-        "merchant",
-        Kind::Text,
-        "Every transaction from this merchant, compared ignoring case.",
-    ))
-    .field(Field::flag(
-        "only-from",
-        Kind::Reference("categories"),
-        "Only move transactions now in this category, like Uncategorized.",
-    ))
+        ),
+        Field::optional(
+            "ids",
+            Kind::Ids,
+            "Transaction ids, separated by spaces or commas.",
+        ),
+        Field::optional(
+            "merchant",
+            Kind::Text,
+            "Every transaction from this merchant, compared ignoring case.",
+        ),
+        Field::optional(
+            "only-from",
+            Kind::Reference(&tables::CATEGORIES),
+            "Only move transactions now in this category, like Uncategorized.",
+        ),
+    ])
 }
 
 #[cfg(test)]

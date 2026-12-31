@@ -12,9 +12,7 @@ pub fn command() -> Command {
         "Create the database, or bring an existing one up to date. Every other command needs it to exist first.",
         Handler::File(run),
     )
-    .keywords(&[
-        "create", "initialize", "setup", "start", "new", "database", "migrate", "upgrade", "begin",
-    ])
+    .keywords("create initialize setup start new database migrate upgrade begin")
 }
 
 fn run(path: &Path, _input: &Input) -> Result<Value> {
