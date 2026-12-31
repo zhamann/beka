@@ -1,8 +1,11 @@
+use jiff::civil::Date;
 use rusqlite::Connection;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::rows::COLUMNS;
 use crate::command::{Context, Input};
+use crate::db;
 use crate::error::Result;
 
 const COLUMN_RULES: [&str; 6] = [
@@ -32,93 +35,72 @@ fn type_meaning(kind: &str) -> &'static str {
     }
 }
 
-fn categories(conn: &Connection) -> Result<Vec<Value>> {
-    let mut statement =
-        conn.prepare("SELECT name, type FROM categories ORDER BY name COLLATE NOCASE")?;
-    let rows = statement
-        .query_map([], |row| {
-            let kind: String = row.get(1)?;
-            Ok(json!({
-                "name": row.get::<_, String>(0)?,
-                "type": kind,
-                "meaning": type_meaning(&kind),
-            }))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(rows)
+fn categories(conn: &Connection) -> rusqlite::Result<Vec<Value>> {
+    db::rows(
+        conn,
+        "SELECT name, type FROM categories ORDER BY name COLLATE NOCASE",
+        [],
+        |row| {
+            let (name, kind) = <(String, String)>::try_from(row)?;
+            Ok(json!({ "name": name, "meaning": type_meaning(&kind), "type": kind }))
+        },
+    )
 }
 
-fn accounts(conn: &Connection) -> Result<Vec<Value>> {
-    let mut statement = conn.prepare(
+fn accounts(conn: &Connection) -> rusqlite::Result<Vec<Value>> {
+    db::rows(
+        conn,
         "SELECT name, kind FROM accounts WHERE archived = 0 ORDER BY name COLLATE NOCASE",
-    )?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok(json!({ "name": row.get::<_, String>(0)?, "kind": row.get::<_, String>(1)? }))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(rows)
+        [],
+        |row| {
+            let (name, kind) = <(String, String)>::try_from(row)?;
+            Ok(json!({ "name": name, "kind": kind }))
+        },
+    )
 }
 
+#[derive(Serialize)]
 struct Use {
-    category: String,
+    #[serde(skip)]
+    merchant: String,
+    name: String,
     uses: i64,
-    last_used: String,
+    last_used: Date,
 }
 
-impl Use {
-    fn shown(&self) -> Value {
-        json!({ "name": self.category, "uses": self.uses, "last_used": self.last_used })
+fn history(used: &[Use]) -> Option<Value> {
+    let most_common = used.first()?;
+    let latest = used
+        .iter()
+        .rev()
+        .max_by_key(|category| category.last_used)?;
+    let mut history = json!({ "merchant": most_common.merchant, "categories": used });
+    if latest.name != most_common.name {
+        history["latest"] = json!(latest.name);
     }
+    Some(history)
 }
 
-fn history(merchant: String, used: &[Use]) -> Value {
-    let latest = used.iter().fold(&used[0], |latest, next| {
-        if next.last_used > latest.last_used {
-            next
-        } else {
-            latest
-        }
-    });
-    let mut history = json!({
-        "merchant": merchant,
-        "categories": used.iter().map(Use::shown).collect::<Vec<_>>(),
-    });
-    if latest.category != used[0].category {
-        history["latest"] = Value::String(latest.category.clone());
-    }
-    history
-}
-
-fn merchants(conn: &Connection) -> Result<Vec<Value>> {
-    let mut statement = conn.prepare(
+fn merchants(conn: &Connection) -> rusqlite::Result<Vec<Value>> {
+    let used = db::rows(
+        conn,
         "SELECT t.merchant, c.name, count(*) AS uses, max(t.date) AS last_used
          FROM transactions t JOIN categories c ON c.id = t.category_id
          GROUP BY t.merchant COLLATE NOCASE, c.id
          ORDER BY t.merchant COLLATE NOCASE, uses DESC, last_used DESC",
+        [],
+        |row| {
+            Ok(Use {
+                merchant: row.get(0)?,
+                name: row.get(1)?,
+                uses: row.get(2)?,
+                last_used: row.get(3)?,
+            })
+        },
     )?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                Use {
-                    category: row.get(1)?,
-                    uses: row.get(2)?,
-                    last_used: row.get(3)?,
-                },
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut histories: Vec<(String, Vec<Use>)> = Vec::new();
-    for (merchant, used) in rows {
-        match histories.last_mut() {
-            Some((name, all)) if name.to_lowercase() == merchant.to_lowercase() => all.push(used),
-            _ => histories.push((merchant, vec![used])),
-        }
-    }
-    Ok(histories
-        .into_iter()
-        .map(|(merchant, used)| history(merchant, &used))
+    Ok(used
+        .chunk_by(|a, b| a.merchant.to_lowercase() == b.merchant.to_lowercase())
+        .filter_map(history)
         .collect())
 }
 

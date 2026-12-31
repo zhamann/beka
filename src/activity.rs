@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::present;
+use crate::{db, present};
 
 const ACTIONS: [(&str, &str, &str, &str); 3] = [
     ("insert", "INSERT", "NULL", "NEW"),
@@ -56,9 +56,7 @@ fn snapshot(row: &str, columns: &[String]) -> String {
 }
 
 fn names(conn: &Connection, sql: &str) -> rusqlite::Result<Vec<String>> {
-    let mut statement = conn.prepare(sql)?;
-    let rows = statement.query_map([], |row| row.get(0))?;
-    rows.collect()
+    db::rows(conn, sql, [], |row| row.get(0))
 }
 
 pub fn last_id(conn: &Connection) -> rusqlite::Result<i64> {
@@ -68,21 +66,20 @@ pub fn last_id(conn: &Connection) -> rusqlite::Result<i64> {
 }
 
 pub fn since(conn: &Connection, id: i64) -> rusqlite::Result<Vec<Value>> {
-    let mut statement = conn.prepare(
+    db::rows(
+        conn,
         "SELECT table_name, row_id, action, before, after FROM activity WHERE id > ?1 ORDER BY id",
-    )?;
-    let rows = statement.query_map([id], |row| {
-        let before: Option<String> = row.get(3)?;
-        let after: Option<String> = row.get(4)?;
-        Ok(json!({
-            "table": row.get::<_, String>(0)?,
-            "id": row.get::<_, i64>(1)?,
-            "action": row.get::<_, String>(2)?,
-            "before": parse(before),
-            "after": parse(after),
-        }))
-    })?;
-    rows.collect()
+        [id],
+        |row| {
+            Ok(json!({
+                "table": row.get::<_, String>(0)?,
+                "id": row.get::<_, i64>(1)?,
+                "action": row.get::<_, String>(2)?,
+                "before": parse(row.get(3)?),
+                "after": parse(row.get(4)?),
+            }))
+        },
+    )
 }
 
 fn parse(row: Option<String>) -> Value {
@@ -95,7 +92,6 @@ fn parse(row: Option<String>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
 
     #[test]
     fn logs_every_change_with_its_rows() {

@@ -6,7 +6,7 @@ use crate::{lines, money};
 
 const BOOLEANS: [&str; 3] = ["archived", "builtin", "not_recurring"];
 
-pub fn raw_row(row: &Row) -> rusqlite::Result<Map<String, Value>> {
+fn raw_row(row: &Row) -> rusqlite::Result<Map<String, Value>> {
     let statement = row.as_ref();
     let mut map = Map::new();
     for index in 0..statement.column_count() {
@@ -14,6 +14,10 @@ pub fn raw_row(row: &Row) -> rusqlite::Result<Map<String, Value>> {
         map.insert(name, raw_value(row.get_ref(index)?));
     }
     Ok(map)
+}
+
+pub fn row(row: &Row) -> rusqlite::Result<Value> {
+    raw_row(row).map(record)
 }
 
 pub fn raw_value(value: ValueRef) -> Value {
