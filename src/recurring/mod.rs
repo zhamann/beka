@@ -36,123 +36,147 @@ fn transactions_field() -> Field {
 
 pub fn commands() -> Vec<Command> {
     vec![
-        Command::new(
-            "recurring",
-            "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue. To show it to a person, draw it with `beka render recurring`.",
-            Handler::Read(Box::new(|context, input| Ok(json!(list(context, input)?)))),
-        )
-        .keywords("bills subscriptions overdue due late monthly upcoming next charge autopay")
-        .fields([
-            Field::optional(
-                "status",
-                Kind::Choice(&["active", "ended", "dismissed", "all"]),
-                "Which payments to list; active when left out.",
-            ),
-            on::field(),
-        ]),
-        Command::new(
-            "recurring detect",
-            "Find charges that repeat on a schedule but aren't recurring payments yet. Nothing is saved; add the real ones with recurring add.",
-            Handler::Read(Box::new(|context, input| {
-                let on = on::day(context, input);
-                Ok(json!(detect::candidates(context.conn, on)?))
-            })),
-        )
-        .keywords("find suggest subscriptions bills repeating candidates discover")
-        .fields([on::field()]),
-        Command::new(
-            "recurring add",
-            "Add a recurring payment for a merchant that charges on a schedule, then link its charges.",
-            Handler::Write(Box::new(changes::add)),
-        )
-        .keywords("subscription bill new track confirm create")
-        .fields([
-            Field::required(
-                "merchant",
-                Kind::Text,
-                "The merchant name its charges carry, compared ignoring case.",
-            ),
-            Field::optional(
-                "name",
-                Kind::Text,
-                "What to call it; the merchant when left out.",
-            ),
-            Field::required(
-                "frequency",
-                Kind::Choice(&FREQUENCIES),
-                "How often it charges.",
-            ),
-            Field::optional(
-                "match-mode",
-                Kind::Choice(&["any", "near"]),
-                "any links every charge from the merchant; near links only charges within 25% of --amount. any when left out.",
-            ),
-            Field::optional(
-                "amount",
-                Kind::Money,
-                "The usual charge in dollars; shown until a charge is linked, and needed for near matching.",
-            ),
-            Field::optional(
-                "amount-mode",
-                Kind::Choice(&["latest", "average"]),
-                "Show the latest charge, or the average over the past year; chosen from how much the charges vary when left out.",
-            ),
-            Field::optional(
-                "anchor",
-                Kind::Date,
-                "A day it charges, to expect the next charge before any is linked.",
-            ),
-            Field::optional(
-                "category",
-                Kind::Reference(&tables::CATEGORIES),
-                "Its category, by id or name, shown until a charge is linked.",
-            ),
-            Field::optional(
-                "account",
-                Kind::Reference(&tables::ACCOUNTS),
-                "The account it charges, by id or name, shown until a charge is linked.",
-            ),
-        ]),
-        Command::new(
-            "recurring set-status",
-            "Mark a recurring payment active, ended (cancelled, kept for history) or dismissed (not recurring; its charges are unlinked). Setting it active again also confirms it's still charging.",
-            Handler::Write(Box::new(changes::set_status)),
-        )
-        .keywords("cancel cancelled end stop dismiss restart resume subscription mark still")
-        .fields([
-            Field::positional(
-                "payment",
-                Kind::Text,
-                "The recurring payment, by id, name or merchant.",
-            ),
-            Field::positional(
-                "status",
-                Kind::Choice(&["active", "ended", "dismissed"]),
-                "active, ended or dismissed.",
-            ),
-        ]),
-        Command::new(
-            "recurring link",
-            "Link transactions to a recurring payment as its charges.",
-            Handler::Write(Box::new(changes::link)),
-        )
-        .keywords("flag mark charge attach assign")
-        .fields([
-            transactions_field(),
-            Field::required(
-                "to",
-                Kind::Text,
-                "The recurring payment, by id, name or merchant.",
-            ),
-        ]),
-        Command::new(
-            "recurring unlink",
-            "Unlink transactions from their recurring payment and remember they aren't recurring, so they're never linked or suggested again.",
-            Handler::Write(Box::new(changes::unlink)),
-        )
-        .keywords("unflag not detach remove mistake one-off")
-        .fields([transactions_field()]),
+        list_command(),
+        detect_command(),
+        add_command(),
+        set_status_command(),
+        link_command(),
+        unlink_command(),
     ]
+}
+
+fn list_command() -> Command {
+    Command::new(
+        "recurring",
+        "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue. To show it to a person, draw it with `beka render recurring`.",
+        Handler::Read(Box::new(|context, input| Ok(json!(list(context, input)?)))),
+    )
+    .keywords("bills subscriptions overdue due late monthly upcoming next charge autopay")
+    .fields([
+        Field::optional(
+            "status",
+            Kind::Choice(&["active", "ended", "dismissed", "all"]),
+            "Which payments to list; active when left out.",
+        ),
+        on::field(),
+    ])
+}
+
+fn detect_command() -> Command {
+    Command::new(
+        "recurring detect",
+        "Find charges that repeat on a schedule but aren't recurring payments yet. Nothing is saved; add the real ones with recurring add.",
+        Handler::Read(Box::new(|context, input| {
+            let on = on::day(context, input);
+            Ok(json!(detect::candidates(context.conn, on)?))
+        })),
+    )
+    .keywords("find suggest subscriptions bills repeating candidates discover")
+    .fields([on::field()])
+}
+
+fn add_command() -> Command {
+    Command::new(
+        "recurring add",
+        "Add a recurring payment for a merchant that charges on a schedule, then link its charges.",
+        Handler::Write(Box::new(changes::add)),
+    )
+    .keywords("subscription bill new track confirm create")
+    .fields([
+        Field::required(
+            "merchant",
+            Kind::Text,
+            "The merchant name its charges carry, compared ignoring case.",
+        ),
+        Field::optional(
+            "name",
+            Kind::Text,
+            "What to call it; the merchant when left out.",
+        ),
+        Field::required(
+            "frequency",
+            Kind::Choice(&FREQUENCIES),
+            "How often it charges.",
+        ),
+        Field::optional(
+            "match-mode",
+            Kind::Choice(&["any", "near"]),
+            "any links every charge from the merchant; near links only charges within 25% of --amount. any when left out.",
+        ),
+        Field::optional(
+            "amount",
+            Kind::Money,
+            "The usual charge in dollars; shown until a charge is linked, and needed for near matching.",
+        ),
+        Field::optional(
+            "amount-mode",
+            Kind::Choice(&["latest", "average"]),
+            "Show the latest charge, or the average over the past year; chosen from how much the charges vary when left out.",
+        ),
+        Field::optional(
+            "anchor",
+            Kind::Date,
+            "A day it charges, to expect the next charge before any is linked.",
+        ),
+        Field::optional(
+            "category",
+            Kind::Reference(&tables::CATEGORIES),
+            "Its category, by id or name, shown until a charge is linked.",
+        ),
+        Field::optional(
+            "account",
+            Kind::Reference(&tables::ACCOUNTS),
+            "The account it charges, by id or name, shown until a charge is linked.",
+        ),
+    ])
+}
+
+fn set_status_command() -> Command {
+    Command::new(
+        "recurring set-status",
+        "Mark a recurring payment active, ended (cancelled, kept for history) or dismissed (not recurring; its charges are unlinked). Setting it active again also confirms it's still charging.",
+        Handler::Write(Box::new(changes::set_status)),
+    )
+    .keywords("cancel cancelled end stop dismiss restart resume subscription mark still")
+    .fields([
+        Field::positional(
+            "payment",
+            Kind::Text,
+            "The recurring payment, by id, name or merchant.",
+        ),
+        Field::positional(
+            "status",
+            Kind::Choice(&["active", "ended", "dismissed"]),
+            "active, ended or dismissed.",
+        ),
+    ])
+}
+
+fn link_command() -> Command {
+    Command::new(
+        "recurring link",
+        "Link transactions to a recurring payment as its charges.",
+        Handler::Write(Box::new(changes::link)),
+    )
+    .keywords("flag mark charge attach assign")
+    .fields([
+        transactions_field(),
+        Field::required(
+            "to",
+            Kind::Text,
+            "The recurring payment, by id, name or merchant.",
+        ),
+    ])
+}
+
+fn unlink_command() -> Command {
+    Command::new(
+        "recurring unlink",
+        "Unlink transactions from their recurring payment and remember they aren't recurring, so they're never linked or suggested again.",
+        Handler::Write(Box::new(changes::unlink)),
+    )
+    .keywords("unflag not detach remove mistake one-off")
+    .fields([transactions_field()])
 }
 
 #[cfg(test)]

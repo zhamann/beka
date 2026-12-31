@@ -22,7 +22,7 @@ The repository is public. Real household data must never enter it, whether as a 
 ## Commands
 
 - `bin/verify`: every check CI runs, in order, stopping at the first failure: `tools/check-no-data`, `cargo fmt --check`, clippy with `-D warnings`, the tests, `cargo deny check` (advisories, licenses, banned crates and sources, set in `deny.toml`) and shellcheck. Run it after a change and read its whole output, not a `grep` or `tail` of it; it ends with a summary. It needs cargo-deny and shellcheck, and says how to install whichever is missing.
-- Don't silence a lint. If one is wrong for Beka, say so in the pull request.
+- Don't silence a lint. If one is wrong for Beka, say so in the pull request. `Cargo.toml` lists the extra clippy rules and `clippy.toml` their limits: no `unwrap`, `expect` or `panic` outside tests, no `_` arm on an enum, no `bool` parameters, and functions of at most 60 lines.
 
 ## Code
 

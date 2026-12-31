@@ -55,25 +55,23 @@ fn render(context: &Context, input: &Input) -> Result<Value> {
         _ => overview::page(&views::overview::overview(context, input)?),
     };
     let path = Path::new(input.text("out").unwrap_or_default());
-    write(path, &html, input.switch("force"))?;
-    Ok(json!({ "file": std::path::absolute(path)?.display().to_string() }))
-}
-
-fn write(path: &Path, html: &str, force: bool) -> Result<()> {
     let mut options = OpenOptions::new();
     options.write(true);
-    if force {
+    if input.switch("force") {
         options.create(true).truncate(true);
     } else {
         options.create_new(true);
     }
-    let mut file = options.open(path).map_err(|error| match error.kind() {
-        ErrorKind::AlreadyExists => Error::failed(format!(
-            "{} already exists. Add --force to replace it.",
-            path.display()
-        )),
-        _ => Error::from(error),
+    let mut file = options.open(path).map_err(|error| {
+        if error.kind() == ErrorKind::AlreadyExists {
+            Error::failed(format!(
+                "{} already exists. Add --force to replace it.",
+                path.display()
+            ))
+        } else {
+            Error::from(error)
+        }
     })?;
     file.write_all(html.as_bytes())?;
-    Ok(())
+    Ok(json!({ "file": std::path::absolute(path)?.display().to_string() }))
 }

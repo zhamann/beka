@@ -104,7 +104,16 @@ impl Field {
         match self.kind {
             Kind::Reference(_) => format!("{name}_id"),
             Kind::Money => format!("{name}_cents"),
-            _ => name,
+            Kind::Text
+            | Kind::Integer
+            | Kind::Number
+            | Kind::Date
+            | Kind::Bool
+            | Kind::Choice(_)
+            | Kind::Lines
+            | Kind::Words
+            | Kind::Ids
+            | Kind::Switch => name,
         }
     }
 
@@ -123,7 +132,9 @@ impl Field {
                 arg.long(self.name).value_name(placeholder)
             }
         };
-        match self.kind {
+        let kind = self.kind;
+        let parser = move |text: &str| parse(kind, text);
+        match kind {
             Kind::Switch => arg
                 .action(ArgAction::SetTrue)
                 .value_parser(BoolValueParser::new().map(Given::Bool)),
@@ -132,9 +143,12 @@ impl Field {
             Kind::Choice(choices) => {
                 arg.value_parser(PossibleValuesParser::new(choices).map(Given::Text))
             }
-            kind => arg
-                .allow_negative_numbers(matches!(kind, Kind::Money | Kind::Number | Kind::Integer))
-                .value_parser(move |text: &str| parse(kind, text)),
+            Kind::Money | Kind::Number | Kind::Integer => {
+                arg.allow_negative_numbers(true).value_parser(parser)
+            }
+            Kind::Text | Kind::Date | Kind::Bool | Kind::Reference(_) | Kind::Lines => {
+                arg.value_parser(parser)
+            }
         }
     }
 
@@ -236,7 +250,16 @@ impl Command {
             Kind::Words | Kind::Ids => matches
                 .get_many::<String>(field.name)
                 .map(|words| Given::Text(words.cloned().collect::<Vec<_>>().join(" "))),
-            _ => matches.get_one::<Given>(field.name).cloned(),
+            Kind::Text
+            | Kind::Integer
+            | Kind::Number
+            | Kind::Money
+            | Kind::Date
+            | Kind::Bool
+            | Kind::Choice(_)
+            | Kind::Reference(_)
+            | Kind::Lines
+            | Kind::Switch => matches.get_one::<Given>(field.name).cloned(),
         };
         Input(
             self.all_fields()
@@ -287,8 +310,9 @@ fn parse(kind: Kind, text: &str) -> std::result::Result<Given, String> {
         Kind::Money => money::parse_dollars(text).map(Given::Integer),
         Kind::Integer => text
             .parse()
+            .ok()
             .map(Given::Integer)
-            .map_err(|_| format!("\"{text}\" isn't a whole number.")),
+            .ok_or_else(|| format!("\"{text}\" isn't a whole number.")),
         Kind::Number => text
             .parse::<f64>()
             .ok()
