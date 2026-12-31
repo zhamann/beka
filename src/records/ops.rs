@@ -6,7 +6,7 @@ use super::{Table, dependents, refs, tables};
 use crate::command::{Context, Field, Given, Input, Kind, Need};
 use crate::constraint;
 use crate::error::{Error, Result};
-use crate::present;
+use crate::{db, present};
 
 pub const DEFAULT_LIMIT: i64 = 100;
 
@@ -103,10 +103,9 @@ pub fn get(table: &Table, conn: &Connection, id: i64) -> Result<Value> {
     conn.query_row(
         &format!("SELECT * FROM {} WHERE id = ?1", table.name),
         [id],
-        present::raw_row,
+        present::row,
     )
     .optional()?
-    .map(present::record)
     .ok_or_else(|| Error::failed(format!("There's no {} {id}.", table.singular)))
 }
 
@@ -149,15 +148,12 @@ pub fn list(table: &Table, context: &Context, input: &Input) -> Result<Value> {
     } else {
         format!("WHERE {}", conditions.join(" AND "))
     };
-    let mut statement = conn.prepare(&format!(
+    let sql = format!(
         "SELECT * FROM {} {filter} ORDER BY {} LIMIT ?",
         table.name, table.order
-    ))?;
-    let rows = statement
-        .query_map(params_from_iter(values), present::raw_row)?
-        .map(|row| row.map(present::record))
-        .collect::<rusqlite::Result<Vec<Value>>>()?;
-    Ok(Value::Array(rows))
+    );
+    let found = db::rows(conn, &sql, params_from_iter(values), present::row)?;
+    Ok(Value::Array(found))
 }
 
 fn target(table: &Table, conn: &Connection, input: &Input) -> Result<i64> {

@@ -3,6 +3,7 @@ use rusqlite::types::Value as Sql;
 use serde_json::{Value, json};
 
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
+use crate::db;
 use crate::error::{Error, Result};
 use crate::records::{refs, tables};
 use crate::recurring::link;
@@ -40,14 +41,12 @@ fn recategorize(context: &Context, input: &Input) -> Result<Value> {
             from,
         )?));
     }
-    let mut statement = conn.prepare(&format!(
+    let sql = format!(
         "UPDATE transactions SET category_id = {category}
          WHERE {} AND category_id <> {category} RETURNING id",
         conditions.join(" AND ")
-    ))?;
-    let mut changed = statement
-        .query_map(params_from_iter(values), |row| row.get::<_, i64>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    );
+    let mut changed: Vec<i64> = db::rows(conn, &sql, params_from_iter(values), |row| row.get(0))?;
     changed.sort_unstable();
     let linked = link::link_all(conn)?;
     let name: String = conn.query_row(

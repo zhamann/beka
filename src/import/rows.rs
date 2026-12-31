@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 
+use jiff::civil::Date;
 use rusqlite::Connection;
+use serde::Serialize;
 
 use crate::csv::{self, Record};
-use crate::dates;
 use crate::error::{Error, Result};
+use crate::money::as_dollars;
+use crate::{dates, db};
 
 pub const COLUMNS: [&str; 6] = [
     "date",
@@ -18,19 +21,23 @@ pub const COLUMNS: [&str; 6] = [
 const ROW_LIMIT: usize = 20_000;
 const PROBLEMS_SHOWN: usize = 5;
 
+#[derive(Serialize)]
 pub struct Row {
     pub line: usize,
-    pub date: String,
+    pub date: Date,
     pub merchant: String,
     pub description: String,
-    pub amount_cents: i64,
-    pub category_id: i64,
+    #[serde(serialize_with = "as_dollars")]
+    pub amount: i64,
     pub category: String,
-    pub account_id: i64,
     pub account: String,
+    #[serde(skip)]
+    pub category_id: i64,
+    #[serde(skip)]
+    pub account_id: i64,
 }
 
-pub fn parse_amount(text: &str) -> Option<i64> {
+fn parse_amount(text: &str) -> Option<i64> {
     let value: String = text
         .trim()
         .chars()
@@ -60,7 +67,7 @@ pub fn parse_amount(text: &str) -> Option<i64> {
     Some(if negative { -cents } else { cents })
 }
 
-pub fn parse_date(text: &str) -> Option<String> {
+fn parse_date(text: &str) -> Option<Date> {
     let value = text.trim();
     let iso = match value.split('/').collect::<Vec<_>>().as_slice() {
         [month, day, year]
@@ -75,7 +82,7 @@ pub fn parse_date(text: &str) -> Option<String> {
         }
         _ => value.to_string(),
     };
-    dates::parse(&iso).ok().map(|date| date.to_string())
+    dates::parse(&iso).ok()
 }
 
 struct Named {
@@ -83,37 +90,56 @@ struct Named {
     name: String,
 }
 
-fn named(conn: &Connection, sql: &str) -> Result<HashMap<String, Named>> {
-    let mut statement = conn.prepare(sql)?;
-    let rows = statement
-        .query_map([], |row| {
+struct Known {
+    noun: &'static str,
+    by_name: HashMap<String, Named>,
+}
+
+impl Known {
+    fn load(conn: &Connection, noun: &'static str, sql: &str) -> Result<Self> {
+        let named = db::rows(conn, sql, [], |row| {
             Ok(Named {
                 id: row.get(0)?,
                 name: row.get(1)?,
             })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows
-        .into_iter()
-        .map(|named| (named.name.to_lowercase(), named))
-        .collect())
+        })?;
+        Ok(Self {
+            noun,
+            by_name: named
+                .into_iter()
+                .map(|named| (named.name.to_lowercase(), named))
+                .collect(),
+        })
+    }
+
+    fn find(&self, name: &str) -> std::result::Result<&Named, String> {
+        let noun = self.noun;
+        if name.is_empty() {
+            return Err(format!("the {noun} is blank"));
+        }
+        self.by_name
+            .get(&name.to_lowercase())
+            .ok_or_else(|| format!("there's no {noun} named \"{name}\""))
+    }
 }
 
-pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
-    let mut lines = csv::parse(text).into_iter();
-    let header: Vec<String> = lines
-        .next()
-        .ok_or_else(|| Error::failed("The file is empty."))?
-        .values
-        .iter()
-        .map(|name| name.trim().to_lowercase())
-        .collect();
-    let missing: Vec<&str> = COLUMNS
-        .into_iter()
-        .filter(|name| !header.iter().any(|column| column == name))
-        .collect();
-    if !missing.is_empty() {
-        return Err(Error::failed(format!(
+struct Header(Vec<String>);
+
+impl Header {
+    fn read(record: &Record) -> Result<Self> {
+        let names: Vec<String> = record
+            .values
+            .iter()
+            .map(|name| name.trim().to_lowercase())
+            .collect();
+        let missing: Vec<&str> = COLUMNS
+            .into_iter()
+            .filter(|name| !names.iter().any(|column| column == name))
+            .collect();
+        if missing.is_empty() {
+            return Ok(Self(names));
+        }
+        Err(Error::failed(format!(
             "The file needs {} named {}. Its first row should name these columns: {}.",
             if missing.len() == 1 {
                 "a column"
@@ -122,71 +148,85 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
             },
             missing.join(", "),
             COLUMNS.join(", ")
-        )));
+        )))
     }
-    let lines: Vec<Record> = lines.collect();
-    if lines.len() > ROW_LIMIT {
+
+    fn value<'a>(&self, record: &'a Record, name: &str) -> &'a str {
+        self.0
+            .iter()
+            .position(|column| column == name)
+            .and_then(|at| record.values.get(at))
+            .map_or("", |value| value.trim())
+    }
+}
+
+fn parse_row(
+    header: &Header,
+    record: &Record,
+    categories: &Known,
+    accounts: &Known,
+) -> std::result::Result<Row, Vec<String>> {
+    let value = |name| header.value(record, name);
+    let date = parse_date(value("date"))
+        .ok_or_else(|| format!("\"{}\" isn't a date like 2026-11-06", value("date")));
+    let amount = parse_amount(value("amount"))
+        .ok_or_else(|| format!("\"{}\" isn't an amount like -12.34", value("amount")));
+    let merchant = Some(value("merchant"))
+        .filter(|merchant| !merchant.is_empty())
+        .ok_or_else(|| "the merchant is blank".to_string());
+    let category = categories.find(value("category"));
+    let account = accounts.find(value("account"));
+    let notes = Some(())
+        .filter(|()| value("notes").is_empty())
+        .ok_or_else(|| "it has notes, which transactions no longer keep; leave the notes column empty and save anything worth keeping with beka notes add".to_string());
+    match (date, amount, merchant, category, account, notes) {
+        (Ok(date), Ok(amount), Ok(merchant), Ok(category), Ok(account), Ok(())) => Ok(Row {
+            line: record.line,
+            date,
+            merchant: merchant.to_string(),
+            description: value("description").to_string(),
+            amount,
+            category: category.name.clone(),
+            account: account.name.clone(),
+            category_id: category.id,
+            account_id: account.id,
+        }),
+        (date, amount, merchant, category, account, notes) => Err([
+            date.err(),
+            amount.err(),
+            merchant.err(),
+            category.err(),
+            account.err(),
+            notes.err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()),
+    }
+}
+
+pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
+    let records = csv::parse(text);
+    let (first, records) = records
+        .split_first()
+        .ok_or_else(|| Error::failed("The file is empty."))?;
+    let header = Header::read(first)?;
+    if records.len() > ROW_LIMIT {
         return Err(Error::failed(format!(
             "Import at most {ROW_LIMIT} rows at a time."
         )));
     }
-    let categories = named(conn, "SELECT id, name FROM categories")?;
-    let accounts = named(conn, "SELECT id, name FROM accounts")?;
+    let categories = Known::load(conn, "category", "SELECT id, name FROM categories")?;
+    let accounts = Known::load(conn, "account", "SELECT id, name FROM accounts")?;
     let mut rows = Vec::new();
     let mut problems = Vec::new();
-    for Record { line, values } in &lines {
-        let column = |name: &str| {
-            header
-                .iter()
-                .position(|column| column == name)
-                .and_then(|at| values.get(at))
-                .map(|value| value.trim().to_string())
-                .unwrap_or_default()
-        };
-        let mut errors = Vec::new();
-        let date = parse_date(&column("date"));
-        if date.is_none() {
-            errors.push(format!(
-                "\"{}\" isn't a date like 2026-11-06",
-                column("date")
-            ));
-        }
-        let amount = parse_amount(&column("amount"));
-        if amount.is_none() {
-            errors.push(format!(
-                "\"{}\" isn't an amount like -12.34",
-                column("amount")
-            ));
-        }
-        let merchant = column("merchant");
-        if merchant.is_empty() {
-            errors.push("the merchant is blank".to_string());
-        }
-        let category = lookup(&categories, &column("category"), "category", &mut errors);
-        let account = lookup(&accounts, &column("account"), "account", &mut errors);
-        if !column("notes").is_empty() {
-            errors.push(
-                "it has notes, which transactions no longer keep; leave the notes column empty and save anything worth keeping with beka notes add".to_string(),
-            );
-        }
-        match (date, amount, category, account, errors.is_empty()) {
-            (Some(date), Some(amount_cents), Some(category), Some(account), true) => {
-                rows.push(Row {
-                    line: *line,
-                    date,
-                    merchant,
-                    description: column("description"),
-                    amount_cents,
-                    category_id: category.id,
-                    category: category.name.clone(),
-                    account_id: account.id,
-                    account: account.name.clone(),
-                });
-            }
-            _ => problems.extend(
+    for record in records {
+        match parse_row(&header, record, &categories, &accounts) {
+            Ok(row) => rows.push(row),
+            Err(errors) => problems.extend(
                 errors
-                    .into_iter()
-                    .map(|error| format!("line {line}: {error}")),
+                    .iter()
+                    .map(|error| format!("line {}: {error}", record.line)),
             ),
         }
     }
@@ -195,23 +235,6 @@ pub fn read(conn: &Connection, text: &str) -> Result<Vec<Row>> {
     } else {
         Err(Error::failed(problem_sentence(&problems)))
     }
-}
-
-fn lookup<'a>(
-    known: &'a HashMap<String, Named>,
-    name: &str,
-    noun: &str,
-    errors: &mut Vec<String>,
-) -> Option<&'a Named> {
-    let found = known.get(&name.to_lowercase());
-    if found.is_none() {
-        errors.push(if name.is_empty() {
-            format!("the {noun} is blank")
-        } else {
-            format!("there's no {noun} named \"{name}\"")
-        });
-    }
-    found
 }
 
 fn problem_sentence(problems: &[String]) -> String {
@@ -257,7 +280,8 @@ mod tests {
             ("11/3/26", None),
         ];
         for (text, date) in cases {
-            assert_eq!(parse_date(text).as_deref(), date, "{text}");
+            let read = parse_date(text).map(|date| date.to_string());
+            assert_eq!(read.as_deref(), date, "{text}");
         }
     }
 }

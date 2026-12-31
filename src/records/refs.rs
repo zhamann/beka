@@ -1,6 +1,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 use super::Table;
+use crate::db;
 use crate::error::{Error, Result};
 
 pub fn resolve(conn: &Connection, table: &Table, given: &str) -> Result<i64> {
@@ -21,12 +22,9 @@ pub fn resolve(conn: &Connection, table: &Table, given: &str) -> Result<i64> {
             "Give a {singular} by its id; \"{given}\" isn't a number."
         )));
     };
-    let mut statement = conn.prepare(&format!(
-        "SELECT id FROM {name} WHERE {label} = ?1 COLLATE NOCASE ORDER BY id LIMIT 2"
-    ))?;
-    let ids: Vec<i64> = statement
-        .query_map([given], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let sql =
+        format!("SELECT id FROM {name} WHERE {label} = ?1 COLLATE NOCASE ORDER BY id LIMIT 2");
+    let ids: Vec<i64> = db::rows(conn, &sql, [given], |row| row.get(0))?;
     match ids.as_slice() {
         [id] => Ok(*id),
         [] => Err(Error::failed(format!(
@@ -49,7 +47,6 @@ pub fn resolve_all(conn: &Connection, table: &Table, given: &str) -> Result<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
     use crate::records::tables::{JOBS, MEMBERS, TRANSACTIONS};
 
     #[test]

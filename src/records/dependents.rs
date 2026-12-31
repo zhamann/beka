@@ -1,16 +1,17 @@
 use rusqlite::Connection;
 
 use super::{Table, tables};
+use crate::db;
 
 pub fn describe(conn: &Connection, table: &Table, id: i64) -> rusqlite::Result<String> {
-    let mut statement = conn.prepare(
+    let links: Vec<(String, String)> = db::rows(
+        conn,
         "SELECT t.name, k.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS k
          WHERE t.type = 'table' AND k.\"table\" = ?1 AND k.on_delete IN ('RESTRICT', 'NO ACTION')
          ORDER BY t.name",
+        [table.name],
+        |row| row.try_into(),
     )?;
-    let links: Vec<(String, String)> = statement
-        .query_map([table.name], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
     let mut uses = Vec::new();
     for (source, column) in links {
         let count: i64 = conn.query_row(
@@ -58,7 +59,6 @@ fn joined(items: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
 
     #[test]
     fn names_what_still_uses_a_record() {
