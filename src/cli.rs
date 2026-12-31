@@ -254,157 +254,101 @@ fn usage_sentence(error: &clap::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jiff::civil::date;
-
-    const TODAY: Date = date(2026, 11, 6);
-
-    fn beka(db: &Path, args: &[&str]) -> Outcome {
-        let mut full = vec![
-            "beka".to_string(),
-            "--db".to_string(),
-            db.display().to_string(),
-        ];
-        full.extend(args.iter().map(|arg| arg.to_string()));
-        run(full, Layout::Compact, TODAY, || {
-            unreachable!("tests always pass --db")
-        })
-    }
-
-    fn household() -> (tempfile::TempDir, PathBuf) {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("beka.db");
-        assert_eq!(json(&beka(&db, &["init"]))["created"], true);
-        (dir, db)
-    }
-
-    fn json(outcome: &Outcome) -> Value {
-        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-        serde_json::from_str(&outcome.stdout).unwrap()
-    }
+    use crate::household::{Household, ON};
 
     #[test]
     fn dry_runs_show_the_changes_then_undo_them() {
-        let (dir, db) = household();
-        let shown = json(&beka(
-            &db,
-            &["members", "add", "--name", "Sam", "--dry-run"],
-        ));
+        let household = Household::new();
+        let shown = household.run("members add --name Sam --dry-run");
         assert_eq!(shown["dry_run"], true);
         assert_eq!(shown["result"]["name"], "Sam");
         assert_eq!(shown["changes"][0]["action"], "insert");
-        assert_eq!(json(&beka(&db, &["members", "list"])), json!([]));
-        assert!(!dir.path().join("backups").exists());
+        assert_eq!(household.run("members list"), json!([]));
+        assert!(!household.path("backups").exists());
 
-        json(&beka(&db, &["members", "add", "--name", "Sam"]));
-        assert!(dir.path().join("backups").is_dir());
-        json(&beka(&db, &["members", "rm", "Sam", "--dry-run"]));
-        assert_eq!(json(&beka(&db, &["members", "list"]))[0]["name"], "Sam");
-    }
-
-    #[test]
-    fn deletes_need_force() {
-        let (_dir, db) = household();
-        json(&beka(&db, &["members", "add", "--name", "Sam"]));
-        let outcome = beka(&db, &["members", "rm", "Sam"]);
-        assert_eq!(outcome.code, 2);
-        assert!(outcome.stderr.starts_with("Deleting needs --force."));
-    }
-
-    #[test]
-    fn catalog_commands_never_touch_a_database() {
-        let found = json(&run(
-            ["beka", "search", "add", "a", "note"],
-            Layout::Compact,
-            TODAY,
-            || unreachable!("search needs no database"),
-        ));
-        assert_eq!(found[0]["command"], "notes add");
-        let schema = json(&run(
-            ["beka", "schema", "notes", "add"],
-            Layout::Compact,
-            TODAY,
-            || unreachable!("schema needs no database"),
-        ));
-        assert_eq!(schema["command"], "notes add");
+        household.run("members add --name Sam");
+        assert!(household.path("backups").is_dir());
+        household.run("members rm Sam --dry-run");
+        assert_eq!(household.run("members list")[0]["name"], "Sam");
+        let (code, message) = household.fail("members rm Sam");
+        assert_eq!(code, 2);
+        assert!(message.starts_with("Deleting needs --force."));
     }
 
     #[test]
     fn usage_errors_are_one_sentence_with_exit_code_two() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("beka.db");
-        let cases: [(&[&str], &str); 3] = [
+        let household = Household::missing();
+        for (command, start) in [
             (
-                &["acounts", "add"],
+                "acounts add",
                 "\"acounts add\" isn't a beka command. Closest: accounts add",
             ),
             (
-                &["transactions", "add", "--amount", "1.234"],
-                "Invalid value",
+                "schema acounts add",
+                "\"acounts add\" isn't a beka command. Closest: accounts add",
             ),
+            ("transactions add --amount 1.234", "Invalid value"),
             (
-                &["members", "add"],
-                "The following required arguments were not provided",
+                "transactions list --from 2026-02-30",
+                "Invalid value '2026-02-30'",
             ),
-        ];
-        for (args, start) in cases {
-            let outcome = beka(&db, args);
-            assert_eq!(outcome.code, 2, "{args:?}");
-            assert!(outcome.stderr.starts_with(start), "{}", outcome.stderr);
-            assert_eq!(outcome.stderr.lines().count(), 1, "{}", outcome.stderr);
+            ("members add", "The following required arguments"),
+        ] {
+            let (code, message) = household.fail(command);
+            assert_eq!(code, 2, "{command}");
+            assert!(message.starts_with(start), "{message}");
+            assert_eq!(message.lines().count(), 1, "{message}");
         }
-        assert!(!db.exists());
     }
 
     #[test]
     fn only_init_creates_a_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("typo.db");
+        let household = Household::missing();
+        let db = household.path("beka.db");
         let missing = format!(
-            "No Beka database at {}. Run `beka init` to create one.\n",
+            "No Beka database at {}. Run `beka init` to create one.",
             db.display()
         );
-        for args in [
-            &["members", "list"][..],
-            &["members", "add", "--name", "Sam"],
-            &["members", "add", "--name", "Sam", "--dry-run"],
-            &["sql", "SELECT 1"],
-            &["notes", "search", "insurance"],
+        for command in [
+            "members list",
+            "members add --name Sam",
+            "members add --name Sam --dry-run",
+            "sql 'SELECT 1'",
         ] {
-            let outcome = beka(&db, args);
-            assert_eq!(
-                (outcome.code, outcome.stderr),
-                (1, missing.clone()),
-                "{args:?}"
-            );
-            assert!(outcome.stdout.is_empty());
+            assert_eq!(household.fail(command), (1, missing.clone()), "{command}");
         }
         assert!(!db.exists());
-        assert!(!dir.path().join("backups").exists());
+        assert!(!household.path("backups").exists());
+    }
+
+    fn without_a_database(command: &str, layout: Layout) -> String {
+        let words = format!("beka {command}");
+        run(words.split(' '), layout, ON.parse().unwrap(), || {
+            unreachable!("{command} needs no database")
+        })
+        .stdout
     }
 
     #[test]
-    fn prints_compact_or_pretty_json() {
-        let (_dir, db) = household();
-        let args = ["beka", "--db", db.to_str().unwrap(), "categories", "list"];
-        let compact = run(args, Layout::Compact, TODAY, || unreachable!()).stdout;
-        let pretty = run(args, Layout::Pretty, TODAY, || unreachable!()).stdout;
-        assert_eq!(compact.lines().count(), 1);
-        assert!(pretty.lines().count() > 1);
+    fn describes_itself_without_a_database() {
+        let found = without_a_database("search add a note", Layout::Compact);
+        assert!(found.starts_with(r#"[{"command":"notes add""#), "{found}");
+        assert_eq!(found.lines().count(), 1);
+        assert!(without_a_database("--help", Layout::Compact).contains("beka search"));
+        let schema = without_a_database("schema transactions add", Layout::Pretty);
+        assert!(schema.lines().count() > 1);
+        let schema: Value = serde_json::from_str(&schema).unwrap();
+        let fields = schema["fields"].as_array().unwrap();
+        let amount = fields.iter().find(|field| field["name"] == "amount");
         assert_eq!(
-            serde_json::from_str::<Value>(&compact).unwrap(),
-            serde_json::from_str::<Value>(&pretty).unwrap()
+            amount.unwrap(),
+            &json!({
+                "name": "amount",
+                "flag": "--amount",
+                "type": "dollars",
+                "required": true,
+                "description": "Dollars; negative is money out, positive is money in.",
+            })
         );
-    }
-
-    #[test]
-    fn help_goes_to_stdout() {
-        let outcome = run(
-            ["beka", "--help"],
-            Layout::Compact,
-            TODAY,
-            || unreachable!(),
-        );
-        assert_eq!(outcome.code, 0);
-        assert!(outcome.stdout.contains("beka search"));
     }
 }

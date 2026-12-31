@@ -20,7 +20,7 @@ cargo run -- --db "$db" init
 cargo run -- --db "$db" search "import transactions"
 ```
 
-`src/household.rs` shows how the tests build the made-up household in `sample/`, if you want one to explore.
+To explore a made-up household, run each line of `sample/household.txt`, `sample/recurring.txt` and `sample/paystubs.txt` the same way. The tests build theirs from those files.
 
 ## Before opening a pull request
 

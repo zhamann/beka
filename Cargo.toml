@@ -19,6 +19,7 @@ serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
 strsim = "0.11.1"
 
 [dev-dependencies]
+shlex = "2.0.1"
 tempfile = "3.27.0"
 
 [lints.rust]

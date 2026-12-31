@@ -1,106 +1,23 @@
 {
-  "rows": [
-    {
-      "line": 2,
-      "date": "2026-11-05",
-      "account": "Grocery Cash Card",
-      "merchant": "Kroger",
-      "description": "KROGER #0412",
-      "amount_cents": -6482,
-      "category": "Groceries",
-      "decision": "skip"
-    },
-    {
-      "line": 3,
-      "date": "2026-11-05",
-      "account": "Grocery Cash Card",
-      "merchant": "Kroger",
-      "description": "KROGER #0412",
-      "amount_cents": -6482,
-      "category": "Groceries",
-      "decision": "import"
-    },
-    {
-      "line": 4,
-      "date": "2026-11-03",
-      "account": "Everyday Visa",
-      "merchant": "Panera Bread",
-      "description": "panera bread",
-      "amount_cents": -4271,
-      "category": "Dining & Drinks",
-      "decision": "skip"
-    },
-    {
-      "line": 5,
-      "date": "2026-11-04",
-      "account": "Everyday Visa",
-      "merchant": "Shell",
-      "description": "SHELL OIL 5742",
-      "amount_cents": -5509,
-      "category": "Auto & Transport",
-      "decision": "import"
-    },
-    {
-      "line": 6,
-      "date": "2026-11-06",
-      "account": "Grocery Cash Card",
-      "merchant": "Chipotle",
-      "description": "CHIPOTLE",
-      "amount_cents": -3820,
-      "category": "Dining & Drinks",
-      "decision": "import"
-    },
-    {
-      "line": 7,
-      "date": "2026-11-02",
-      "account": "Everyday Visa",
-      "merchant": "Planet Fitness",
-      "description": "PLANET FITNESS CLUB FEES",
-      "amount_cents": -2498,
-      "category": "Health & Wellness",
-      "decision": "import"
-    },
-    {
-      "line": 8,
-      "date": "2026-11-02",
-      "account": "Joint Checking",
-      "merchant": "Rental income",
-      "description": "ZELLE FROM J MORALES RENT",
-      "amount_cents": 95000,
-      "category": "Income",
-      "decision": "skip"
-    },
-    {
-      "line": 9,
-      "date": "2026-11-13",
-      "account": "Everyday Visa",
-      "merchant": "Trader Joe's",
-      "description": "TRADER JOE'S #552",
-      "amount_cents": -4110,
-      "category": "Groceries",
-      "decision": "import"
-    },
-    {
-      "line": 10,
-      "date": "2026-11-13",
-      "account": "Everyday Visa",
-      "merchant": "Trader Joe's",
-      "description": "TRADER JOE'S #552",
-      "amount_cents": -4110,
-      "category": "Groceries",
-      "decision": "import"
-    },
-    {
-      "line": 11,
-      "date": "2026-11-14",
-      "account": "Joint Checking",
-      "merchant": "Corner Store",
-      "description": "CORNER STORE 18",
-      "amount_cents": -650,
-      "category": "Uncategorized",
-      "decision": "import"
-    }
-  ],
   "added": 7,
-  "skipped": 3
+  "imports": [
+    {"account": "Grocery Cash Card", "added": 2, "id": 5, "skipped": 1},
+    {"account": "Everyday Visa", "added": 4, "id": 6, "skipped": 1},
+    {"account": "Joint Checking", "added": 1, "id": 7, "skipped": 1}
+  ],
+  "linked_to_recurring": 1,
+  "possible_duplicates": [
+    {"account": "Grocery Cash Card", "amount": -64.82, "category": "Groceries", "date": "2026-11-05", "description": "KROGER #0412", "line": 3, "merchant": "Kroger"},
+    {"account": "Everyday Visa", "amount": -55.09, "category": "Auto & Transport", "date": "2026-11-04", "description": "SHELL OIL 5742", "line": 5, "merchant": "Shell"}
+  ],
+  "recurring_candidates": [
+    {"amount": 11.99, "count": 13, "frequency": "monthly", "last_date": "2026-10-22", "match_mode": "any", "merchant": "Spotify"}
+  ],
+  "skipped": 3,
+  "skipped_duplicates": [
+    {"account": "Grocery Cash Card", "amount": -64.82, "category": "Groceries", "date": "2026-11-05", "description": "KROGER #0412", "line": 2, "merchant": "Kroger"},
+    {"account": "Everyday Visa", "amount": -42.71, "category": "Dining & Drinks", "date": "2026-11-03", "description": "panera bread", "line": 4, "merchant": "Panera Bread"},
+    {"account": "Joint Checking", "amount": 950.00, "category": "Income", "date": "2026-11-02", "description": "ZELLE FROM J MORALES RENT", "line": 8, "merchant": "Rental income"}
+  ],
+  "unusual_categories": []
 }

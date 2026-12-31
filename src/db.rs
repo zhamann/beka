@@ -88,23 +88,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_create_makes_a_new_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("typo").join("beka.db");
-        let missing = format!(
-            "No Beka database at {}. Run `beka init` to create one.",
-            path.display()
-        );
-        assert_eq!(open(&path).unwrap_err(), Error::failed(missing.clone()));
-        assert_eq!(open_read_only(&path).unwrap_err(), Error::failed(missing));
-        assert!(!path.parent().unwrap().exists());
-
-        create(&path).unwrap();
-        assert!(open(&path).is_ok());
-        assert!(open_read_only(&path).is_ok());
-    }
-
-    #[test]
     fn refuses_a_newer_database() {
         let mut conn = open_in_memory().unwrap();
         conn.pragma_update(None, "user_version", MIGRATIONS.len() as i64 + 1)

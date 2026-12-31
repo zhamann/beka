@@ -76,7 +76,7 @@ mod tests {
             (imported["added"].clone(), imported["skipped"].clone()),
             (json!(3), json!(0))
         );
-        let dates = household.run(&["sql", "SELECT date FROM transactions ORDER BY id"]);
+        let dates = household.run("sql 'SELECT date FROM transactions ORDER BY id'");
         assert_eq!(
             dates,
             json!([{"date": "2026-03-05"}, {"date": "2026-04-05"}, {"date": "2026-04-05"}])
@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn rejects_a_file_with_problems_and_says_which_lines() {
         let household = Household::with_checking();
-        let path = household.db.with_file_name("notes.csv");
+        let path = household.path("notes.csv");
         std::fs::write(
             &path,
             "date,merchant,description,amount,category,account,notes\n\
@@ -100,7 +100,7 @@ mod tests {
              2026-13-01,Netflix,NETFLIX,abc,Uncategorized,Savings,\n",
         )
         .unwrap();
-        let (code, message) = household.fail(&["import", path.to_str().unwrap()]);
+        let (code, message) = household.fail(&format!("import {}", path.display()));
         assert_eq!(code, 1);
         assert_eq!(
             message,
@@ -111,7 +111,7 @@ mod tests {
              line 4: there's no account named \"Savings\"."
         );
         assert_eq!(
-            household.run(&["sql", "SELECT count(*) AS n FROM transactions"]),
+            household.run("sql 'SELECT count(*) AS n FROM transactions'"),
             json!([{"n": 0}])
         );
     }
@@ -121,13 +121,13 @@ mod tests {
         let household = Household::with_checking();
         let row = format!("2026-04-05,{NETFLIX}");
         household.import(&[&row], "2026-04-10");
-        let imports = household.run(&["import", "list"]);
+        let imports = household.run("import list");
         assert_eq!(imports[0]["remaining"], 1);
         let id = imports[0]["id"].to_string();
-        assert_eq!(household.fail(&["import", "undo", &id]).0, 2);
-        let undone = household.run(&["import", "undo", &id, "--force"]);
+        assert_eq!(household.fail(&format!("import undo {id}")).0, 2);
+        let undone = household.run(&format!("import undo {id} --force"));
         assert_eq!(undone["deleted_transactions"], 1);
-        assert_eq!(household.run(&["import", "list"]), json!([]));
+        assert_eq!(household.run("import list"), json!([]));
     }
 
     #[test]
@@ -135,7 +135,7 @@ mod tests {
         let household = Household::with_checking();
         let row = format!("2026-04-05,{NETFLIX}");
         household.import(&[&row], "2026-04-10");
-        let guide = household.run(&["import", "guide"]);
+        let guide = household.run("import guide");
         assert_eq!(
             guide["accounts"],
             json!([{"name": "Checking", "kind": "checking"}])

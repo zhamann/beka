@@ -1,0 +1,12 @@
+[
+  {"amount": 175.00, "count": 14, "frequency": "monthly", "last_date": "2026-11-09", "match_mode": "any", "merchant": "City Power & Light"},
+  {"amount": 70.00, "count": 13, "frequency": "monthly", "last_date": "2026-10-18", "match_mode": "any", "merchant": "Fiberlink Internet"},
+  {"amount": 1645.18, "count": 14, "frequency": "monthly", "last_date": "2026-11-01", "match_mode": "any", "merchant": "Lakeview Mortgage"},
+  {"amount": 48.69, "count": 13, "frequency": "monthly", "last_date": "2026-10-14", "match_mode": "any", "merchant": "Metro Water"},
+  {"amount": 265.40, "count": 13, "frequency": "monthly", "last_date": "2026-10-12", "match_mode": "any", "merchant": "Nelnet"},
+  {"amount": 15.49, "count": 14, "frequency": "monthly", "last_date": "2026-11-07", "match_mode": "any", "merchant": "Netflix"},
+  {"amount": 412.00, "count": 14, "frequency": "monthly", "last_date": "2026-11-03", "match_mode": "any", "merchant": "Northside Credit Union"},
+  {"amount": 24.99, "count": 14, "frequency": "monthly", "last_date": "2026-11-02", "match_mode": "any", "merchant": "Planet Fitness"},
+  {"amount": 11.99, "count": 13, "frequency": "monthly", "last_date": "2026-10-22", "match_mode": "any", "merchant": "Spotify"},
+  {"amount": 168.30, "count": 13, "frequency": "monthly", "last_date": "2026-10-20", "match_mode": "any", "merchant": "State Farm"}
+]

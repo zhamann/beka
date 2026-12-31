@@ -199,7 +199,7 @@ mod tests {
     }
 
     fn detected(household: &Household) -> Vec<Value> {
-        let found = household.run(&["recurring", "detect", "--on", ON]);
+        let found = household.run(&format!("recurring detect --on {ON}"));
         found
             .as_array()
             .unwrap()
@@ -209,28 +209,21 @@ mod tests {
     }
 
     fn charges(household: &Household) -> Value {
-        household.run(&["recurring", "--status", "all", "--on", ON])[0]["charges"].clone()
+        household.run(&format!("recurring --status all --on {ON}"))[0]["charges"].clone()
     }
 
     #[test]
     fn detects_without_storing_and_skips_dismissed_payments() {
         let household = netflix();
         assert_eq!(detected(&household), [json!("Netflix")]);
-        assert_eq!(household.run(&["recurring", "--status", "all"]), json!([]));
-        let added = household.run(&[
-            "recurring",
-            "add",
-            "--merchant",
-            "Netflix",
-            "--frequency",
-            "monthly",
-        ]);
+        assert_eq!(household.run("recurring --status all"), json!([]));
+        let added = household.run("recurring add --merchant Netflix --frequency monthly");
         assert_eq!(
             (added["charges"].clone(), added["amount"].clone()),
             (json!(4), json!(15.49))
         );
         assert!(detected(&household).is_empty());
-        household.run(&["recurring", "set-status", "Netflix", "dismissed"]);
+        household.run("recurring set-status Netflix dismissed");
         assert_eq!(charges(&household), 0);
         assert!(detected(&household).is_empty());
     }
@@ -238,15 +231,8 @@ mod tests {
     #[test]
     fn shows_the_next_charge_and_whether_it_is_overdue() {
         let household = netflix();
-        household.run(&[
-            "recurring",
-            "add",
-            "--merchant",
-            "Netflix",
-            "--frequency",
-            "monthly",
-        ]);
-        let on_time = &household.run(&["recurring", "--on", ON])[0];
+        household.run("recurring add --merchant Netflix --frequency monthly");
+        let on_time = &household.run(&format!("recurring --on {ON}"))[0];
         assert_eq!(
             (
                 on_time["last_charge"].clone(),
@@ -255,14 +241,11 @@ mod tests {
             ),
             (json!("2026-05-05"), json!("2026-06-05"), json!(false))
         );
-        let late = &household.run(&["recurring", "--on", "2026-07-20"])[0];
+        let late = &household.run("recurring --on 2026-07-20")[0];
         assert_eq!(late["overdue"], true);
-        household.run(&["recurring", "set-status", "Netflix", "ended"]);
-        assert_eq!(
-            household.run(&["recurring", "--on", "2026-07-20"]),
-            json!([])
-        );
-        let ended = &household.run(&["recurring", "--status", "ended", "--on", "2026-07-20"])[0];
+        household.run("recurring set-status Netflix ended");
+        assert_eq!(household.run("recurring --on 2026-07-20"), json!([]));
+        let ended = &household.run("recurring --status ended --on 2026-07-20")[0];
         assert_eq!(
             (ended["next_charge"].clone(), ended["overdue"].clone()),
             (Value::Null, json!(false))
@@ -272,24 +255,17 @@ mod tests {
     #[test]
     fn unlinked_charges_stay_unlinked() {
         let household = netflix();
-        household.run(&[
-            "recurring",
-            "add",
-            "--merchant",
-            "Netflix",
-            "--frequency",
-            "monthly",
-        ]);
+        household.run("recurring add --merchant Netflix --frequency monthly");
         assert_eq!(
-            household.run(&["recurring", "unlink", "1", "2"])["unlinked"],
+            household.run("recurring unlink 1 2")["unlinked"],
             json!([1, 2])
         );
-        household.run(&["recurring", "set-status", "Netflix", "active"]);
+        household.run("recurring set-status Netflix active");
         assert_eq!(charges(&household), 2);
-        let linked = household.run(&["recurring", "link", "1", "2", "--to", "Netflix"]);
+        let linked = household.run("recurring link 1 2 --to Netflix");
         assert_eq!(linked["linked"], json!([1, 2]));
-        household.run(&["recurring", "unlink", "1"]);
-        household.run(&["recurring", "link", "--to", "Netflix", "1"]);
+        household.run("recurring unlink 1");
+        household.run("recurring link --to Netflix 1");
         assert_eq!(charges(&household), 4);
     }
 
@@ -300,18 +276,11 @@ mod tests {
             &["2026-05-01,Employer,PAYROLL,2000.00,Uncategorized,Checking"],
             ON,
         );
-        household.run(&[
-            "recurring",
-            "add",
-            "--merchant",
-            "Netflix",
-            "--frequency",
-            "monthly",
-        ]);
-        let (code, _) = household.fail(&["recurring", "link", "5", "--to", "Netflix"]);
+        household.run("recurring add --merchant Netflix --frequency monthly");
+        let (code, _) = household.fail("recurring link 5 --to Netflix");
         assert_eq!(code, 1);
-        household.run(&["recurring", "set-status", "Netflix", "dismissed"]);
-        let (code, _) = household.fail(&["recurring", "link", "1", "--to", "Netflix"]);
+        household.run("recurring set-status Netflix dismissed");
+        let (code, _) = household.fail("recurring link 1 --to Netflix");
         assert_eq!(code, 1);
     }
 }

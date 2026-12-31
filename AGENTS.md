@@ -9,7 +9,7 @@ Every optional detail stays optional, since Beka is for any household.
 The repository is public. Real household data must never enter it, whether as a file, fixture, test, log, PR text, or commit message.
 
 - Never open, list, copy, or read a real database or seed: `data/`, `local/`, any `beka.db` outside a temporary directory, or the platform data folder (`~/Library/Application Support/beka` on macOS, `~/.local/share/beka` on Linux). Run the binary only with `--db` pointing into a temporary directory.
-- Fixtures and test databases come only from the made-up household in `sample/` and the frozen references in `fixtures/`.
+- Fixtures and test databases come only from the made-up household in `sample/` and the expected output in `fixtures/`.
 - Git ignores `data/`, `local/`, `backups/`, and every SQLite file. `tools/check-no-data`, run by the pre-commit hook and first in `bin/verify`, fails if a tracked file is a SQLite database (by name or by its `SQLite format 3` header), sits under `data/` or `local/`, or is a backup. `tests/check_no_data.rs` tests it.
 - Commands that touch personal files report counts, never row contents.
 
@@ -34,7 +34,8 @@ The repository is public. Real household data must never enter it, whether as a 
 
 - Use the real implementation: a real SQLite database, in memory or in a temporary directory, driven through the app's own commands. Never read or write environment variables in a test.
 - Put unit tests beside their subject (`#[cfg(test)]` in the module, or `tests.rs` beside it). `tests/` holds the tests that run the built binary.
-- Build households with `src/household.rs`, which loads `sample/` the way a person would: members, accounts, categories, the transactions CSV, recurring payments, and paystubs. `src/fixtures.rs` checks the views against `fixtures/`.
+- Build households with `src/household.rs`, which runs commands written as one line. The made-up household is a list of such commands in `sample/`, split into `household.txt`, `recurring.txt` and `paystubs.txt`. `src/fixtures.rs` checks what the views print for it against `fixtures/`.
+- Tests run as of 2026-11-06, whatever the day.
 
 ## Command design
 

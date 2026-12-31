@@ -1,0 +1,11 @@
+recurring add --merchant 'Lakeview Mortgage' --frequency monthly --match-mode any --amount 1645.18
+recurring add --merchant 'Northside Credit Union' --frequency monthly --match-mode any --amount 412.00
+recurring add --merchant Nelnet --frequency monthly --match-mode any --amount 265.40
+recurring add --merchant 'City Power & Light' --frequency monthly --match-mode any --amount 175.00
+recurring add --merchant 'Metro Water' --frequency monthly --match-mode any --amount 48.69
+recurring add --merchant 'Fiberlink Internet' --frequency monthly --match-mode any --amount 70.00
+recurring add --merchant 'State Farm' --frequency monthly --match-mode any --amount 168.30
+recurring add --merchant Netflix --frequency monthly --match-mode any --amount 15.49
+recurring add --merchant 'Planet Fitness' --frequency monthly --match-mode any --amount 24.99
+recurring add --merchant 'Amazon Prime' --frequency yearly --match-mode near --amount 139.00 --amount-mode latest
+recurring add --merchant 'Car registration' --frequency yearly --amount 148 --anchor 2027-03-15 --category 'Auto & Transport'
