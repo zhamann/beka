@@ -1,6 +1,6 @@
 [package]
 name = "beka"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "A personal finance command line for AI agents that keeps a household's records in one local SQLite file."
 license-file = "LICENSE"
