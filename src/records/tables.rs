@@ -1,5 +1,7 @@
-use super::{Column, Table};
-use crate::command::Kind;
+use std::borrow::Cow;
+
+use super::Table;
+use crate::command::{Field, Kind, Need};
 use crate::recurring::link;
 
 const DETAILS: &str = "Free text for agents to read; it replaces what's there.";
@@ -8,23 +10,14 @@ pub static MEMBERS: Table = Table {
     name: "members",
     singular: "member",
     label: Some("name"),
-    keywords: &[
-        "person",
-        "people",
-        "household",
-        "family",
-        "spouse",
-        "partner",
-    ],
-    columns: &[
-        Column::new(
-            "name",
+    keywords: "person people household family spouse partner",
+    fields: &[
+        Field::required(
             "name",
             Kind::Text,
             "The person's name, unique in the household.",
-        )
-        .required(),
-        Column::new("details", "details", Kind::Text, DETAILS),
+        ),
+        Field::optional("details", Kind::Text, DETAILS),
     ],
     order: "name COLLATE NOCASE",
     after_write: None,
@@ -34,63 +27,49 @@ pub static ACCOUNTS: Table = Table {
     name: "accounts",
     singular: "account",
     label: Some("name"),
-    keywords: &[
-        "bank", "card", "credit", "loan", "debt", "checking", "savings", "mortgage", "fee",
-        "interest",
-    ],
-    columns: &[
-        Column::new(
-            "name",
+    keywords: "bank card credit loan debt checking savings mortgage fee interest",
+    fields: &[
+        Field::required(
             "name",
             Kind::Text,
             "The account's name, unique in the household.",
-        )
-        .required(),
-        Column::new(
-            "kind",
+        ),
+        Field::required(
             "kind",
             Kind::Choice(&["checking", "savings", "credit_card", "loan"]),
             "What kind of account it is.",
-        )
-        .required(),
-        Column::new(
+        ),
+        Field::optional(
             "owner",
-            "owner_id",
-            Kind::Reference("members"),
+            Kind::Reference(&MEMBERS),
             "The member who owns it, by id or name; leave it out for a joint account.",
         ),
-        Column::new(
+        Field::optional(
             "interest-rate",
-            "interest_rate",
             Kind::Number,
             "Loans only: the yearly interest rate as a percent, like 6.5.",
         ),
-        Column::new(
+        Field::optional(
             "minimum-payment",
-            "minimum_payment_cents",
             Kind::Money,
             "Loans only: the minimum monthly payment in dollars.",
         ),
-        Column::new(
+        Field::optional(
             "annual-fee",
-            "annual_fee_cents",
             Kind::Money,
             "Credit cards only: the annual fee in dollars, kept in step as a yearly recurring payment.",
         ),
-        Column::new(
+        Field::optional(
             "annual-fee-month",
-            "annual_fee_month",
             Kind::Integer,
             "Credit cards only: the month the annual fee posts, 1 to 12.",
         ),
-        Column::new(
-            "archived",
+        Field::optional(
             "archived",
             Kind::Bool,
             "Whether the account is closed or paid off.",
         ),
-        Column::new(
-            "details",
+        Field::optional(
             "details",
             Kind::Text,
             "A card's rewards, caps, credits and perks, or a loan's type, due day, escrow and terms. It replaces what's there.",
@@ -104,17 +83,18 @@ pub static CATEGORIES: Table = Table {
     name: "categories",
     singular: "category",
     label: Some("name"),
-    keywords: &["budget", "spending", "income", "excluded", "transfer"],
-    columns: &[
-        Column::new("name", "name", Kind::Text, "The category's name, unique in the household.")
-            .required(),
-        Column::new(
-            "type",
+    keywords: "budget spending income excluded transfer",
+    fields: &[
+        Field::required(
+            "name",
+            Kind::Text,
+            "The category's name, unique in the household.",
+        ),
+        Field::required(
             "type",
             Kind::Choice(&["spending", "income", "excluded"]),
             "Where its transactions count: as spending, as income, or nowhere (transfers and card payments).",
-        )
-        .required(),
+        ),
     ],
     order: "name COLLATE NOCASE",
     after_write: None,
@@ -124,24 +104,20 @@ pub static JOBS: Table = Table {
     name: "jobs",
     singular: "job",
     label: Some("employer"),
-    keywords: &["employer", "work", "career", "benefits", "match", "401k"],
-    columns: &[
-        Column::new(
+    keywords: "employer work career benefits match 401k",
+    fields: &[
+        Field::required(
             "member",
-            "member_id",
-            Kind::Reference("members"),
+            Kind::Reference(&MEMBERS),
             "The member who works there, by id or name.",
-        )
-        .required(),
-        Column::new("employer", "employer", Kind::Text, "The employer's name.").required(),
-        Column::new(
+        ),
+        Field::required("employer", Kind::Text, "The employer's name."),
+        Field::optional(
             "deposit-account",
-            "deposit_account_id",
-            Kind::Reference("accounts"),
+            Kind::Reference(&ACCOUNTS),
             "The account the paycheck lands in, by id or name.",
         ),
-        Column::new(
-            "details",
+        Field::optional(
             "details",
             Kind::Text,
             "Benefits, employer match and anything else about the job. It replaces what's there.",
@@ -155,37 +131,17 @@ pub static PAYSTUBS: Table = Table {
     name: "paystubs",
     singular: "paystub",
     label: None,
-    keywords: &[
-        "paycheck",
-        "pay",
-        "salary",
-        "wage",
-        "gross",
-        "net",
-        "tax",
-        "withholding",
-        "deduction",
-        "income",
-    ],
-    columns: &[
-        Column::new(
+    keywords: "paycheck pay salary wage gross net tax withholding deduction income",
+    fields: &[
+        Field::required(
             "job",
-            "job_id",
-            Kind::Reference("jobs"),
+            Kind::Reference(&JOBS),
             "The job it's from, by id or employer name.",
-        )
-        .required(),
-        Column::new("date", "date", Kind::Date, "The pay date.").required(),
-        Column::new("gross", "gross_cents", Kind::Money, "Gross pay in dollars.").required(),
-        Column::new(
-            "net",
-            "net_cents",
-            Kind::Money,
-            "Net pay deposited, in dollars.",
-        )
-        .required(),
-        Column::new(
-            "lines",
+        ),
+        Field::required("date", Kind::Date, "The pay date."),
+        Field::required("gross", Kind::Money, "Gross pay in dollars."),
+        Field::required("net", Kind::Money, "Net pay deposited, in dollars."),
+        Field::optional(
             "lines",
             Kind::Lines,
             "Taxes, deductions and employer contributions as JSON: [{\"name\": \"Federal income tax\", \"amount\": 312.50, \"kind\": \"tax\"}], where kind is tax, pre_tax, post_tax or employer.",
@@ -199,25 +155,14 @@ pub static NOTES: Table = Table {
     name: "notes",
     singular: "note",
     label: Some("topic"),
-    keywords: &[
-        "fact",
-        "remember",
-        "retirement",
-        "insurance",
-        "plan",
-        "renewal",
-        "memo",
-        "household",
-    ],
-    columns: &[
-        Column::new(
-            "topic",
+    keywords: "fact remember retirement insurance plan renewal memo household",
+    fields: &[
+        Field::required(
             "topic",
             Kind::Text,
             "A short topic, like \"Home insurance\".",
-        )
-        .required(),
-        Column::new("text", "text", Kind::Text, "What to remember.").required(),
+        ),
+        Field::required("text", Kind::Text, "What to remember."),
     ],
     order: "updated DESC, id DESC",
     after_write: None,
@@ -227,45 +172,35 @@ pub static TRANSACTIONS: Table = Table {
     name: "transactions",
     singular: "transaction",
     label: None,
-    keywords: &[
-        "charge", "purchase", "payment", "spent", "deposit", "merchant", "expense", "bought",
-    ],
-    columns: &[
-        Column::new("date", "date", Kind::Date, "The date it posted.").required(),
-        Column::new(
+    keywords: "charge purchase payment spent deposit merchant expense bought",
+    fields: &[
+        Field::required("date", Kind::Date, "The date it posted."),
+        Field::required(
             "account",
-            "account_id",
-            Kind::Reference("accounts"),
+            Kind::Reference(&ACCOUNTS),
             "The account it's on, by id or name.",
-        )
-        .required(),
-        Column::new(
-            "merchant",
+        ),
+        Field::required(
             "merchant",
             Kind::Text,
             "A clean name like \"Walmart\" that groups a merchant's transactions.",
-        )
-        .required(),
-        Column::new(
-            "description",
+        ),
+        Field::optional(
             "description",
             Kind::Text,
             "The original text from the bank.",
         ),
-        Column::new(
+        Field::required(
             "amount",
-            "amount_cents",
             Kind::Money,
             "Dollars; negative is money out, positive is money in.",
-        )
-        .required(),
-        Column::new(
+        ),
+        Field::new(
             "category",
-            "category_id",
-            Kind::Reference("categories"),
-            "The category, by id or name; Uncategorized when left out.",
-        )
-        .default("Uncategorized"),
+            Kind::Reference(&CATEGORIES),
+            Need::Default("Uncategorized"),
+            Cow::Borrowed("The category, by id or name; Uncategorized when left out."),
+        ),
     ],
     order: "date DESC, id DESC",
     after_write: Some(link::after_transaction_write),
@@ -285,20 +220,10 @@ pub fn find(name: &str) -> Option<&'static Table> {
     ALL.iter().copied().find(|table| table.name == name)
 }
 
-pub fn singular(table: &str) -> String {
+pub fn singular(table: &str) -> &str {
     match find(table) {
-        Some(table) => table.singular.to_string(),
-        None if table == "recurring" => "recurring payment".to_string(),
-        None => table.strip_suffix('s').unwrap_or(table).to_string(),
+        Some(table) => table.singular,
+        None if table == "recurring" => "recurring payment",
+        None => table.strip_suffix('s').unwrap_or(table),
     }
-}
-
-pub fn counted(table: &str, count: i64) -> String {
-    let noun = match (count, find(table)) {
-        (1, _) => singular(table),
-        (_, Some(table)) => table.name.to_string(),
-        (_, None) if table == "recurring" => "recurring payments".to_string(),
-        (_, None) => table.to_string(),
-    };
-    format!("{count} {noun}")
 }

@@ -135,23 +135,17 @@ fn execute(
             let conn = &db::open(&path()?)?;
             handler(&Context { conn, today }, input)
         }
-        Handler::Write(handler) => write(handler, command.destructive, &path()?, today, input),
+        Handler::Delete(_) if !input.switch("dry-run") && !input.switch("force") => Err(
+            Error::usage("Deleting needs --force. Add --dry-run instead to see what would change."),
+        ),
+        Handler::Write(handler) | Handler::Delete(handler) => {
+            write(handler, &path()?, today, input)
+        }
     }
 }
 
-fn write(
-    handler: &Action,
-    destructive: bool,
-    path: &Path,
-    today: Date,
-    input: &Input,
-) -> Result<Value> {
+fn write(handler: &Action, path: &Path, today: Date, input: &Input) -> Result<Value> {
     let dry_run = input.switch("dry-run");
-    if destructive && !dry_run && !input.switch("force") {
-        return Err(Error::usage(
-            "Deleting needs --force. Add --dry-run instead to see what would change.",
-        ));
-    }
     let mut conn = db::open(path)?;
     if !dry_run {
         backup::daily(&conn, path, today, backup::KEEP)?;

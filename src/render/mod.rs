@@ -22,29 +22,26 @@ use crate::{on, views};
 const VIEWS: &[&str] = &["overview", "spending", "income", "recurring"];
 
 pub fn command() -> Command {
-    views::monthly(
-        Command::new(
-            "render",
-            "Draw a view (overview, spending, income or recurring) as one self-contained HTML page with charts, for a person to read in a browser. Use it whenever a person wants to see a view or a chart of one, and show them the page instead of drawing your own. It takes the same --on, --from and --to as the JSON view, and prints the file it wrote.",
-            Handler::Read(Box::new(render)),
-        )
-        .keywords(&[
-            "html", "page", "report", "chart", "charts", "graph", "picture", "visual", "share",
-            "print", "file", "browser", "show", "draw", "see", "view", "visualize", "diagram",
-            "breakdown", "spending", "income", "overview", "recurring",
-        ])
-        .field(Field::positional(
+    Command::new(
+        "render",
+        "Draw a view (overview, spending, income or recurring) as one self-contained HTML page with charts, for a person to read in a browser. Use it whenever a person wants to see a view or a chart of one, and show them the page instead of drawing your own. It takes the same --on, --from and --to as the JSON view, and prints the file it wrote.",
+        Handler::Read(Box::new(render)),
+    )
+    .keywords("html page report chart charts graph picture visual share print file browser show draw see view visualize diagram breakdown spending income overview recurring")
+    .fields([
+        Field::positional(
             "view",
             Kind::Choice(VIEWS),
             "Which view to draw: overview, spending, income or recurring.",
-        ))
-        .field(Field::flag("out", Kind::Text, "The HTML file to write.").required())
-        .field(Field::flag(
+        ),
+        Field::required("out", Kind::Text, "The HTML file to write."),
+        Field::optional(
             "force",
             Kind::Switch,
             "Replace the file if it already exists.",
-        )),
-    )
+        ),
+    ])
+    .fields(on::fields())
 }
 
 fn render(context: &Context, input: &Input) -> Result<Value> {

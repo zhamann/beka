@@ -26,6 +26,7 @@ pub fn commands() -> Vec<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::Handler;
     use std::collections::HashSet;
 
     #[test]
@@ -46,19 +47,15 @@ mod tests {
     #[test]
     fn every_write_can_dry_run_and_every_delete_needs_force() {
         for command in commands() {
-            let fields: Vec<String> = command
-                .all_fields()
-                .into_iter()
-                .map(|field| field.name)
-                .collect();
+            let has = |name: &str| command.all_fields().any(|field| field.name == name);
             assert_eq!(
-                fields.contains(&"dry-run".to_string()),
-                command.writes(),
+                has("dry-run"),
+                matches!(command.handler, Handler::Write(_) | Handler::Delete(_)),
                 "{}",
                 command.name
             );
             assert_eq!(
-                fields.contains(&"force".to_string()),
+                has("force"),
                 command.name.ends_with(" rm")
                     || ["import undo", "render"].contains(&command.name.as_str()),
                 "{}",

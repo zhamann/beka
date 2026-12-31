@@ -9,7 +9,7 @@ use crate::dates::Month;
 use crate::error::Result;
 use crate::money::{dollars, share};
 use crate::on::{self, Months};
-use crate::records::refs;
+use crate::records::{refs, tables};
 
 #[derive(Clone, Copy, Default)]
 struct Spent {
@@ -117,7 +117,7 @@ pub fn spending(context: &Context, input: &Input) -> Result<Value> {
     let months = on::months(input, on)?;
     let only = input
         .text("category")
-        .map(|given| refs::resolve(conn, "categories", given))
+        .map(|given| refs::resolve(conn, &tables::CATEGORIES, given))
         .transpose()?;
     let mut shown: Vec<Category> = categories(conn, &months, only)?
         .into_iter()

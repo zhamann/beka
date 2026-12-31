@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
 use crate::on;
+use crate::records::tables;
 use schedule::FREQUENCIES;
 
 const STATUSES: &[&str] = &["active", "ended", "dismissed"];
@@ -56,123 +57,114 @@ pub fn commands() -> Vec<Command> {
             "List recurring payments (bills and subscriptions) with each one's amount, monthly cost, last charge, next expected charge and whether it's overdue. To show it to a person, draw it with `beka render recurring`.",
             Handler::Read(Box::new(list)),
         )
-        .keywords(&[
-            "bills", "subscriptions", "overdue", "due", "late", "monthly", "upcoming", "next",
-            "charge", "autopay",
-        ])
-        .field(Field::flag(
-            "status",
-            Kind::Choice(&["active", "ended", "dismissed", "all"]),
-            "Which payments to list; active when left out.",
-        ))
-        .field(on::field()),
+        .keywords("bills subscriptions overdue due late monthly upcoming next charge autopay")
+        .fields([
+            Field::optional(
+                "status",
+                Kind::Choice(&["active", "ended", "dismissed", "all"]),
+                "Which payments to list; active when left out.",
+            ),
+            on::field(),
+        ]),
         Command::new(
             "recurring detect",
             "Find charges that repeat on a schedule but aren't recurring payments yet. Nothing is saved; add the real ones with recurring add.",
             Handler::Read(Box::new(detect)),
         )
-        .keywords(&[
-            "find", "suggest", "subscriptions", "bills", "repeating", "candidates", "discover",
-        ])
-        .field(on::field()),
+        .keywords("find suggest subscriptions bills repeating candidates discover")
+        .fields([on::field()]),
         Command::new(
             "recurring add",
             "Add a recurring payment for a merchant that charges on a schedule, then link its charges.",
             Handler::Write(Box::new(changes::add)),
         )
-        .keywords(&["subscription", "bill", "new", "track", "confirm", "create"])
-        .field(
-            Field::flag(
+        .keywords("subscription bill new track confirm create")
+        .fields([
+            Field::required(
                 "merchant",
                 Kind::Text,
                 "The merchant name its charges carry, compared ignoring case.",
-            )
-            .required(),
-        )
-        .field(Field::flag(
-            "name",
-            Kind::Text,
-            "What to call it; the merchant when left out.",
-        ))
-        .field(
-            Field::flag(
+            ),
+            Field::optional(
+                "name",
+                Kind::Text,
+                "What to call it; the merchant when left out.",
+            ),
+            Field::required(
                 "frequency",
                 Kind::Choice(&FREQUENCIES),
                 "How often it charges.",
-            )
-            .required(),
-        )
-        .field(Field::flag(
-            "match-mode",
-            Kind::Choice(&["any", "near"]),
-            "any links every charge from the merchant; near links only charges within 25% of --amount. any when left out.",
-        ))
-        .field(Field::flag(
-            "amount",
-            Kind::Money,
-            "The usual charge in dollars; shown until a charge is linked, and needed for near matching.",
-        ))
-        .field(Field::flag(
-            "amount-mode",
-            Kind::Choice(&["latest", "average"]),
-            "Show the latest charge, or the average over the past year; chosen from how much the charges vary when left out.",
-        ))
-        .field(Field::flag(
-            "anchor",
-            Kind::Date,
-            "A day it charges, to expect the next charge before any is linked.",
-        ))
-        .field(Field::flag(
-            "category",
-            Kind::Reference("categories"),
-            "Its category, by id or name, shown until a charge is linked.",
-        ))
-        .field(Field::flag(
-            "account",
-            Kind::Reference("accounts"),
-            "The account it charges, by id or name, shown until a charge is linked.",
-        )),
+            ),
+            Field::optional(
+                "match-mode",
+                Kind::Choice(&["any", "near"]),
+                "any links every charge from the merchant; near links only charges within 25% of --amount. any when left out.",
+            ),
+            Field::optional(
+                "amount",
+                Kind::Money,
+                "The usual charge in dollars; shown until a charge is linked, and needed for near matching.",
+            ),
+            Field::optional(
+                "amount-mode",
+                Kind::Choice(&["latest", "average"]),
+                "Show the latest charge, or the average over the past year; chosen from how much the charges vary when left out.",
+            ),
+            Field::optional(
+                "anchor",
+                Kind::Date,
+                "A day it charges, to expect the next charge before any is linked.",
+            ),
+            Field::optional(
+                "category",
+                Kind::Reference(&tables::CATEGORIES),
+                "Its category, by id or name, shown until a charge is linked.",
+            ),
+            Field::optional(
+                "account",
+                Kind::Reference(&tables::ACCOUNTS),
+                "The account it charges, by id or name, shown until a charge is linked.",
+            ),
+        ]),
         Command::new(
             "recurring set-status",
             "Mark a recurring payment active, ended (cancelled, kept for history) or dismissed (not recurring; its charges are unlinked). Setting it active again also confirms it's still charging.",
             Handler::Write(Box::new(changes::set_status)),
         )
-        .keywords(&[
-            "cancel", "cancelled", "end", "stop", "dismiss", "restart", "resume", "subscription",
-            "mark", "still",
-        ])
-        .field(Field::positional(
-            "payment",
-            Kind::Text,
-            "The recurring payment, by id, name or merchant.",
-        ))
-        .field(Field::positional(
-            "status",
-            Kind::Choice(STATUSES),
-            "active, ended or dismissed.",
-        )),
+        .keywords("cancel cancelled end stop dismiss restart resume subscription mark still")
+        .fields([
+            Field::positional(
+                "payment",
+                Kind::Text,
+                "The recurring payment, by id, name or merchant.",
+            ),
+            Field::positional(
+                "status",
+                Kind::Choice(STATUSES),
+                "active, ended or dismissed.",
+            ),
+        ]),
         Command::new(
             "recurring link",
             "Link transactions to a recurring payment as its charges.",
             Handler::Write(Box::new(changes::link)),
         )
-        .keywords(&["flag", "mark", "charge", "attach", "assign"])
-        .field(transactions_field())
-        .field(
-            Field::flag(
+        .keywords("flag mark charge attach assign")
+        .fields([
+            transactions_field(),
+            Field::required(
                 "to",
                 Kind::Text,
                 "The recurring payment, by id, name or merchant.",
-            )
-            .required(),
-        ),
+            ),
+        ]),
         Command::new(
             "recurring unlink",
             "Unlink transactions from their recurring payment and remember they aren't recurring, so they're never linked or suggested again.",
             Handler::Write(Box::new(changes::unlink)),
         )
-        .keywords(&["unflag", "not", "detach", "remove", "mistake", "one-off"])
-        .field(transactions_field()),
+        .keywords("unflag not detach remove mistake one-off")
+        .fields([transactions_field()]),
     ]
 }
 

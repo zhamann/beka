@@ -16,12 +16,12 @@ pub fn command() -> Command {
         "Find the commands for a task described in plain words, best match first.",
         Handler::Catalog(run),
     )
-    .keywords(&["find", "command", "help", "how", "which"])
-    .field(Field::positional(
+    .keywords("find command help how which")
+    .fields([Field::positional(
         "task",
         Kind::Words,
         "What you want to do, like \"record a paycheck\".",
-    ))
+    )])
 }
 
 fn run(commands: &[Command], input: &Input) -> Result<Value> {
@@ -61,7 +61,7 @@ pub fn rank<'a>(commands: &'a [Command], task: &str) -> Vec<&'a Command> {
 fn terms(command: &Command) -> Vec<(String, usize)> {
     [
         (command.name.as_str(), 6),
-        (command.keywords.join(" ").as_str(), 3),
+        (command.keywords.as_str(), 3),
         (command.summary.as_str(), 2),
     ]
     .into_iter()
@@ -70,7 +70,7 @@ fn terms(command: &Command) -> Vec<(String, usize)> {
         command
             .fields
             .iter()
-            .flat_map(|field| words(&field.name))
+            .flat_map(|field| words(field.name))
             .map(|word| (word, 1)),
     )
     .collect()

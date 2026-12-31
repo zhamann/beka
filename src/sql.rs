@@ -29,12 +29,12 @@ pub fn command() -> Command {
         "Run a read-only SQL query and get its rows. Money columns end in _cents and hold whole cents.",
         Handler::File(run),
     )
-    .keywords(&["query", "select", "database", "report", "raw", "table", "sqlite"])
-    .field(Field::positional(
+    .keywords("query select database report raw table sqlite")
+    .fields([Field::positional(
         "query",
         Kind::Words,
         "One SELECT statement. Writes are refused and queries stop after five seconds.",
-    ))
+    )])
 }
 
 fn run(path: &Path, input: &Input) -> Result<Value> {

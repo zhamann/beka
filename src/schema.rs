@@ -10,21 +10,12 @@ pub fn command() -> Command {
         "Describe a command's fields: name, type, whether it's required, and what it means.",
         Handler::Catalog(run),
     )
-    .keywords(&[
-        "fields",
-        "flags",
-        "arguments",
-        "options",
-        "describe",
-        "command",
-        "input",
-        "usage",
-    ])
-    .field(Field::positional(
+    .keywords("fields flags arguments options describe command input usage")
+    .fields([Field::positional(
         "command",
         Kind::Words,
         "The command to describe, like \"accounts add\".",
-    ))
+    )])
 }
 
 fn run(commands: &[Command], input: &Input) -> Result<Value> {

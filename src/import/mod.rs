@@ -11,46 +11,38 @@ pub fn commands() -> Vec<Command> {
             "Import transactions from a CSV file (date, merchant, description, amount, category, account). Rows already stored are skipped; afterwards it links recurring payments and lists charges that look recurring. Use --dry-run to preview.",
             Handler::Write(Box::new(apply::import)),
         )
-        .keywords(&[
-            "upload", "csv", "bank", "statement", "export", "file", "load", "transactions",
-            "duplicates",
-        ])
-        .field(Field::positional(
-            "csv",
-            Kind::Text,
-            "The CSV file to import.",
-        ))
-        .field(Field::flag(
-            "on",
-            Kind::Date,
-            "The day to judge recurring candidates from instead of today.",
-        )),
+        .keywords("upload csv bank statement export file load transactions duplicates")
+        .fields([
+            Field::positional("csv", Kind::Text, "The CSV file to import."),
+            Field::optional(
+                "on",
+                Kind::Date,
+                "The day to judge recurring candidates from instead of today.",
+            ),
+        ]),
         Command::new(
             "import guide",
             "Print instructions for preparing a CSV for import: the columns, the rules, the categories, the accounts and how each merchant has been categorized before.",
             Handler::Read(Box::new(guide::guide)),
         )
-        .keywords(&[
-            "instructions", "format", "prepare", "csv", "categorize", "columns", "how", "bank",
-        ]),
+        .keywords("instructions format prepare csv categorize columns how bank"),
         Command::new(
             "import list",
             "List past imports with their account, file, counts and the dates their transactions span.",
             Handler::Read(Box::new(apply::list)),
         )
-        .keywords(&["history", "uploads", "imported", "files"]),
+        .keywords("history uploads imported files"),
         Command::new(
             "import undo",
             "Undo an import, deleting the transactions it added.",
-            Handler::Write(Box::new(apply::undo)),
+            Handler::Delete(Box::new(apply::undo)),
         )
-        .keywords(&["revert", "reverse", "delete", "remove", "mistake", "rollback"])
-        .field(Field::positional(
+        .keywords("revert reverse delete remove mistake rollback")
+        .fields([Field::positional(
             "id",
             Kind::Integer,
             "The import's id, from beka import list.",
-        ))
-        .destructive(),
+        )]),
     ]
 }
 

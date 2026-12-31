@@ -6,9 +6,9 @@ use super::payments::{self, Payment, describe};
 use super::schedule::{Frequency, median};
 use crate::command::{Context, Given, Input};
 use crate::error::{Error, Result};
-use crate::records::refs;
+use crate::records::{Table, refs, tables};
 
-fn reference(conn: &Connection, input: &Input, field: &str, table: &str) -> Result<Option<i64>> {
+fn reference(conn: &Connection, input: &Input, field: &str, table: &Table) -> Result<Option<i64>> {
     input
         .text(field)
         .map(|given| refs::resolve(conn, table, given))
@@ -41,8 +41,8 @@ pub fn add(context: &Context, input: &Input) -> Result<Value> {
             "Matching charges near an amount needs that amount; add --amount.",
         ));
     }
-    let category = reference(conn, input, "category", "categories")?;
-    let account = reference(conn, input, "account", "accounts")?;
+    let category = reference(conn, input, "category", &tables::CATEGORIES)?;
+    let account = reference(conn, input, "account", &tables::ACCOUNTS)?;
     let mut draft = Payment {
         id: 0,
         merchant: merchant.to_string(),
@@ -128,7 +128,7 @@ fn transaction_ids(conn: &Connection, input: &Input) -> Result<Vec<i64>> {
     }
     words
         .into_iter()
-        .map(|word| refs::resolve(conn, "transactions", word))
+        .map(|word| refs::resolve(conn, &tables::TRANSACTIONS, word))
         .collect()
 }
 

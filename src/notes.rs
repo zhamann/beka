@@ -15,14 +15,12 @@ pub fn search_command() -> Command {
             search(context.conn, input.text("text").unwrap_or_default())
         })),
     )
-    .keywords(&[
-        "find", "search", "look", "remember", "fact", "note", "notes",
-    ])
-    .field(Field::positional(
+    .keywords("find search look remember fact note notes")
+    .fields([Field::positional(
         "text",
         Kind::Words,
         "Words to look for, in any order.",
-    ))
+    )])
 }
 
 pub fn search(conn: &Connection, text: &str) -> Result<Value> {
