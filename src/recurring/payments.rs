@@ -1,8 +1,9 @@
+use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use serde_json::{Value, json};
 
 use super::schedule::{Frequency, near};
-use crate::dates::Date;
+use crate::dates::add_months;
 use crate::error::{Error, Result};
 use crate::money::{self, dollars};
 
@@ -37,7 +38,6 @@ impl Payment {
     }
 
     fn from_row(row: &Row) -> rusqlite::Result<Self> {
-        let date = |text: Option<String>| text.as_deref().and_then(Date::parse);
         Ok(Self {
             id: row.get("id")?,
             merchant: row.get("merchant")?,
@@ -48,12 +48,12 @@ impl Payment {
             reference_cents: row.get("reference_amount_cents")?,
             average: row.get::<_, String>("amount_mode")? == "average",
             manual_cents: row.get("manual_amount_cents")?,
-            anchor: date(row.get("anchor_date")?),
+            anchor: row.get("anchor_date")?,
             category_id: row.get("category_id")?,
             account_id: row.get("account_id")?,
             card_id: row.get("card_id")?,
             status: row.get("status")?,
-            checked: date(row.get("checked_at")?),
+            checked: row.get("checked_at")?,
         })
     }
 }
@@ -121,34 +121,24 @@ fn charges(conn: &Connection, id: i64) -> Result<Vec<Charge>> {
          JOIN accounts a ON a.id = t.account_id JOIN categories c ON c.id = t.category_id
          WHERE t.recurring_id = ?1 ORDER BY t.date DESC, t.id DESC",
     )?;
-    let rows = statement
+    let charges = statement
         .query_map([id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<(String, i64, String, String)>>>()?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(date, amount_cents, account, category)| {
-            Some(Charge {
-                date: Date::parse(&date)?,
-                amount_cents,
-                account,
-                category,
+            Ok(Charge {
+                date: row.get(0)?,
+                amount_cents: row.get(1)?,
+                account: row.get(2)?,
+                category: row.get(3)?,
             })
-        })
-        .collect())
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(charges)
 }
 
 pub fn standing(conn: &Connection, payment: &Payment, on: Date) -> Result<Standing> {
     let linked = charges(conn, payment.id)?;
     let latest = linked.first();
     let last_charge = latest.map(|charge| charge.date);
-    let year_ago = on.add_months(-12);
+    let year_ago = add_months(on, -12);
     let recent: Vec<i64> = linked
         .iter()
         .filter(|charge| charge.date > year_ago)

@@ -1,10 +1,11 @@
+use jiff::civil::Date;
 use serde_json::Value;
 
 use super::columns::{Column, Key, Segment, columns};
 use super::page::{
     Page, cents, date, document, escape, incoming, items, month, monthly_lede, plural, sheet, text,
 };
-use crate::dates::{Date, Month};
+use crate::dates::Month;
 use crate::money::format_money;
 
 const KINDS: [(&str, &str); 3] = [
@@ -115,7 +116,7 @@ fn detail(earned: &Earned, on: Option<Date>) -> String {
             paystubs.iter().map(stub).collect::<String>()
         )
     };
-    let so_far = if on.is_some_and(|on| on.month() == earned.month) {
+    let so_far = if on.map(Month::of) == Some(earned.month) {
         " so far"
     } else {
         ""
@@ -132,7 +133,7 @@ fn detail(earned: &Earned, on: Option<Date>) -> String {
 }
 
 fn overview(earned: &[Earned], on: Option<Date>) -> String {
-    let current = on.map(Date::month);
+    let current = on.map(Month::of);
     let chart = columns(
         &earned
             .iter()

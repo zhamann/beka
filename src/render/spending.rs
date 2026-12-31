@@ -189,9 +189,8 @@ fn month_by_month(
                 ""
             };
             format!(
-                "<th scope=\"col\" class=\"num\">{} <small>{}</small><small class=\"muted\">{note}</small></th>",
-                month.abbreviation(),
-                month.year
+                "<th scope=\"col\" class=\"num\">{}<small class=\"muted\">{note}</small></th>",
+                month.first.strftime("%b <small>%Y</small>")
             )
         })
         .collect();

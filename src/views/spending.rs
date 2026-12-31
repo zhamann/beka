@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
-use crate::command::Input;
+use crate::command::{Context, Input};
 use crate::dates::Month;
 use crate::error::Result;
 use crate::money::{dollars, share};
@@ -81,7 +81,7 @@ fn categories(conn: &Connection, months: &Months, only: Option<i64>) -> Result<V
     )?;
     let rows = statement
         .query_map(
-            (first.first().to_string(), last.last().to_string(), only),
+            (first.first.to_string(), last.last().to_string(), only),
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
@@ -111,8 +111,9 @@ fn categories(conn: &Connection, months: &Months, only: Option<i64>) -> Result<V
     Ok(found.into_iter().map(|(_, category)| category).collect())
 }
 
-pub fn spending(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+pub fn spending(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let months = on::months(input, on)?;
     let only = input
         .text("category")

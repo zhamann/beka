@@ -8,7 +8,12 @@ fn main() -> ExitCode {
     } else {
         beka::Layout::Compact
     };
-    let outcome = beka::run(std::env::args_os(), layout, default_database);
+    let outcome = beka::run(
+        std::env::args_os(),
+        layout,
+        jiff::ZonedDateTime::now().date(),
+        default_database,
+    );
     let _ = std::io::stdout().write_all(outcome.stdout.as_bytes());
     let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
     ExitCode::from(u8::try_from(outcome.code).unwrap_or(1))

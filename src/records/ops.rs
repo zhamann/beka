@@ -3,14 +3,14 @@ use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use serde_json::Value;
 
 use super::{Column, Table, dependents, refs};
-use crate::command::{Change, Given, Input, Kind};
+use crate::command::{Context, Given, Input, Kind};
 use crate::constraint;
 use crate::error::{Error, Result};
 use crate::present;
 
 pub const DEFAULT_LIMIT: i64 = 100;
 
-pub fn add(table: &Table, change: &Change, input: &Input) -> Result<Value> {
+pub fn add(table: &Table, context: &Context, input: &Input) -> Result<Value> {
     let mut names = Vec::new();
     let mut values = Vec::new();
     for column in table.columns {
@@ -20,10 +20,10 @@ pub fn add(table: &Table, change: &Change, input: &Input) -> Result<Value> {
             (None, None) => continue,
         };
         names.push(format!("\"{}\"", column.column));
-        values.push(sql_value(change.conn, column, &given)?);
+        values.push(sql_value(context.conn, column, &given)?);
     }
     let placeholders = vec!["?"; values.len()].join(", ");
-    let id: i64 = change.conn.query_row(
+    let id: i64 = context.conn.query_row(
         &format!(
             "INSERT INTO {} ({}) VALUES ({placeholders}) RETURNING id",
             table.name,
@@ -32,17 +32,17 @@ pub fn add(table: &Table, change: &Change, input: &Input) -> Result<Value> {
         params_from_iter(values),
         |row| row.get(0),
     )?;
-    finish_write(table, change, id)
+    finish_write(table, context, id)
 }
 
-pub fn set(table: &Table, change: &Change, input: &Input) -> Result<Value> {
-    let id = target(table, change.conn, input)?;
+pub fn set(table: &Table, context: &Context, input: &Input) -> Result<Value> {
+    let id = target(table, context.conn, input)?;
     let mut assignments = Vec::new();
     let mut values = Vec::new();
     for column in table.columns {
         if let Some(given) = input.get(column.flag) {
             assignments.push(format!("\"{}\" = ?", column.column));
-            values.push(sql_value(change.conn, column, given)?);
+            values.push(sql_value(context.conn, column, given)?);
         }
     }
     if let Some(paragraph) = input.text("append-details") {
@@ -68,7 +68,7 @@ pub fn set(table: &Table, change: &Change, input: &Input) -> Result<Value> {
         assignments.push("updated = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')".to_string());
     }
     values.push(Sql::Integer(id));
-    change.conn.execute(
+    context.conn.execute(
         &format!(
             "UPDATE {} SET {} WHERE id = ?",
             table.name,
@@ -76,19 +76,19 @@ pub fn set(table: &Table, change: &Change, input: &Input) -> Result<Value> {
         ),
         params_from_iter(values),
     )?;
-    finish_write(table, change, id)
+    finish_write(table, context, id)
 }
 
-pub fn remove(table: &Table, change: &Change, input: &Input) -> Result<Value> {
-    let id = target(table, change.conn, input)?;
-    let record = get(table, change.conn, id)?;
-    let deleted = change
+pub fn remove(table: &Table, context: &Context, input: &Input) -> Result<Value> {
+    let id = target(table, context.conn, input)?;
+    let record = get(table, context.conn, id)?;
+    let deleted = context
         .conn
         .execute(&format!("DELETE FROM {} WHERE id = ?1", table.name), [id]);
     match deleted {
         Ok(_) => Ok(serde_json::json!({ "deleted": record })),
         Err(error) if constraint::is_foreign_key(&error) => Err(Error::failed(
-            dependents::describe(change.conn, table.name, id)?,
+            dependents::describe(context.conn, table.name, id)?,
         )),
         Err(error) => Err(error.into()),
     }
@@ -132,9 +132,9 @@ pub fn list(table: &Table, conn: &Connection, input: &Input) -> Result<Value> {
     }
     if let Some(date) = table.date_column() {
         for (flag, operator) in [("from", ">="), ("to", "<=")] {
-            if let Some(Given::Text(day)) = input.get(flag) {
+            if let Some(day) = input.date(flag) {
                 conditions.push(format!("\"{}\" {operator} ?", date.column));
-                values.push(Sql::Text(day.clone()));
+                values.push(Sql::Text(day.to_string()));
             }
         }
     }
@@ -166,11 +166,11 @@ fn target(table: &Table, conn: &Connection, input: &Input) -> Result<i64> {
     refs::resolve(conn, table.name, given)
 }
 
-fn finish_write(table: &Table, change: &Change, id: i64) -> Result<Value> {
+fn finish_write(table: &Table, context: &Context, id: i64) -> Result<Value> {
     if let Some(after_write) = table.after_write {
-        after_write(change.conn, id, change.today)?;
+        after_write(context, id)?;
     }
-    get(table, change.conn, id)
+    get(table, context.conn, id)
 }
 
 fn sql_value(conn: &Connection, column: &Column, given: &Given) -> Result<Sql> {
@@ -183,5 +183,6 @@ fn sql_value(conn: &Connection, column: &Column, given: &Given) -> Result<Sql> {
         (_, Given::Integer(number)) => Sql::Integer(*number),
         (_, Given::Number(number)) => Sql::Real(*number),
         (_, Given::Bool(flag)) => Sql::Integer(i64::from(*flag)),
+        (_, Given::Date(date)) => Sql::Text(date.to_string()),
     })
 }

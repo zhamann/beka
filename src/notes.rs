@@ -11,8 +11,8 @@ pub fn search_command() -> Command {
     Command::new(
         "notes search",
         "Find notes whose topic or text mentions the words given, best matches first.",
-        Handler::Read(Box::new(|conn, input| {
-            search(conn, input.text("text").unwrap_or_default())
+        Handler::Read(Box::new(|context, input| {
+            search(context.conn, input.text("text").unwrap_or_default())
         })),
     )
     .keywords(&[

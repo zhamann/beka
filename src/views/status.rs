@@ -1,19 +1,20 @@
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::command::Input;
-use crate::dates::Date;
+use crate::command::{Context, Input};
+use crate::dates::Month;
 use crate::error::Result;
 use crate::on;
 use crate::recurring::payments;
 
 fn transactions(conn: &Connection, on: Date) -> Result<Option<Value>> {
-    let latest: Option<String> =
+    let latest: Option<Date> =
         conn.query_row("SELECT max(date) FROM transactions", [], |row| row.get(0))?;
-    let last_month = on.month().shift(-1);
-    let message = match latest.as_deref().and_then(Date::parse) {
+    let last_month = Month::of(on).shift(-1);
+    let message = match latest {
         None => "No transactions are imported yet.".to_string(),
-        Some(latest) if latest.month() < last_month => {
+        Some(latest) if Month::of(latest) < last_month => {
             format!("{}'s transactions aren't imported yet.", last_month.name())
         }
         Some(_) => return Ok(None),
@@ -21,7 +22,7 @@ fn transactions(conn: &Connection, on: Date) -> Result<Option<Value>> {
     Ok(Some(json!({
         "kind": "transactions",
         "message": message,
-        "latest": latest,
+        "latest": latest.map(|latest| latest.to_string()),
         "fix": "beka import <csv>",
     })))
 }
@@ -68,8 +69,9 @@ fn overdue(conn: &Connection, on: Date) -> Result<Vec<Value>> {
     Ok(found)
 }
 
-pub fn status(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+pub fn status(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let mut reminders: Vec<Value> = Vec::new();
     reminders.extend(transactions(conn, on)?);
     reminders.extend(uncategorized(conn)?);

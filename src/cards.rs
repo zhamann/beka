@@ -1,8 +1,8 @@
-use rusqlite::Connection;
-
+use crate::command::Context;
 use crate::error::Result;
 
-pub fn sync_annual_fee(conn: &Connection, account_id: i64, today: &str) -> Result<()> {
+pub fn sync_annual_fee(context: &Context, account_id: i64) -> Result<()> {
+    let Context { conn, today } = context;
     let (name, fee, month): (String, Option<i64>, Option<i64>) = conn.query_row(
         "SELECT name, CASE WHEN kind = 'credit_card' THEN annual_fee_cents END, annual_fee_month
          FROM accounts WHERE id = ?1",
@@ -13,7 +13,7 @@ pub fn sync_annual_fee(conn: &Connection, account_id: i64, today: &str) -> Resul
         conn.execute("DELETE FROM recurring WHERE card_id = ?1", [account_id])?;
         return Ok(());
     };
-    let anchor = month.map(|month| format!("{}-{month:02}-01", &today[..4]));
+    let anchor = month.map(|month| format!("{}-{month:02}-01", today.year()));
     conn.execute(
         "INSERT INTO recurring (merchant, name, frequency, match_mode, reference_amount_cents,
            amount_mode, manual_amount_cents, anchor_date, account_id, card_id, status, created_at)
@@ -37,6 +37,8 @@ pub fn sync_annual_fee(conn: &Connection, account_id: i64, today: &str) -> Resul
 mod tests {
     use super::*;
     use crate::db;
+    use jiff::civil::date;
+    use rusqlite::Connection;
 
     fn fee_row(conn: &Connection) -> Option<(String, i64, Option<String>)> {
         conn.query_row(
@@ -47,6 +49,11 @@ mod tests {
         .ok()
     }
 
+    fn sync(conn: &Connection) -> Result<()> {
+        let today = date(2026, 12, 2);
+        sync_annual_fee(&Context { conn, today }, 1)
+    }
+
     #[test]
     fn keeps_a_cards_fee_in_step_as_a_recurring_payment() {
         let conn = db::open_in_memory().unwrap();
@@ -55,7 +62,7 @@ mod tests {
              VALUES ('Travel Card', 'credit_card', 9500, 3);",
         )
         .unwrap();
-        sync_annual_fee(&conn, 1, "2026-12-02").unwrap();
+        sync(&conn).unwrap();
         assert_eq!(
             fee_row(&conn),
             Some((
@@ -69,19 +76,19 @@ mod tests {
             "UPDATE accounts SET annual_fee_cents = 12500, annual_fee_month = NULL WHERE id = 1;",
         )
         .unwrap();
-        sync_annual_fee(&conn, 1, "2026-12-02").unwrap();
+        sync(&conn).unwrap();
         assert_eq!(
             fee_row(&conn),
             Some(("Travel Card annual fee".to_string(), 12500, None))
         );
 
         let changes_before = crate::activity::last_id(&conn).unwrap();
-        sync_annual_fee(&conn, 1, "2026-12-02").unwrap();
+        sync(&conn).unwrap();
         assert_eq!(crate::activity::last_id(&conn).unwrap(), changes_before);
 
         conn.execute_batch("UPDATE accounts SET annual_fee_cents = 0 WHERE id = 1;")
             .unwrap();
-        sync_annual_fee(&conn, 1, "2026-12-02").unwrap();
+        sync(&conn).unwrap();
         assert_eq!(fee_row(&conn), None);
     }
 
@@ -92,7 +99,7 @@ mod tests {
             "INSERT INTO accounts (name, kind, annual_fee_cents) VALUES ('Card', 'credit_card', 9500);",
         )
         .unwrap();
-        sync_annual_fee(&conn, 1, "2026-12-02").unwrap();
+        sync(&conn).unwrap();
         conn.execute_batch("DELETE FROM accounts WHERE id = 1;")
             .unwrap();
         assert_eq!(fee_row(&conn), None);

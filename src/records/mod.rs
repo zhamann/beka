@@ -4,14 +4,12 @@ mod ops;
 pub mod refs;
 pub mod tables;
 
-use rusqlite::Connection;
-
-use crate::command::Kind;
+use crate::command::{Context, Kind};
 use crate::error::Result;
 
 pub use commands::commands;
 
-pub type AfterWrite = fn(&Connection, i64, &str) -> Result<()>;
+pub type AfterWrite = fn(&Context, i64) -> Result<()>;
 
 pub struct Table {
     pub name: &'static str,

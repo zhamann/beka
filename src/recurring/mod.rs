@@ -4,18 +4,18 @@ pub mod link;
 pub mod payments;
 pub mod schedule;
 
-use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::command::{Command, Field, Handler, Input, Kind};
+use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
 use crate::on;
 use schedule::FREQUENCIES;
 
 const STATUSES: &[&str] = &["active", "ended", "dismissed"];
 
-pub fn list(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+pub fn list(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let status = input.text("status").unwrap_or("active");
     let found = match status {
         "all" => payments::load(conn, payments::SHOWN, &[])?,
@@ -32,8 +32,9 @@ pub fn list(conn: &Connection, input: &Input) -> Result<Value> {
     Ok(Value::Array(described))
 }
 
-fn detect(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+fn detect(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let found = detect::candidates(conn, on)?;
     Ok(Value::Array(
         found.iter().map(detect::Candidate::describe).collect(),

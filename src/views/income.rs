@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::command::Input;
+use crate::command::{Context, Input};
 use crate::error::Result;
 use crate::money::dollars;
 use crate::on;
@@ -93,14 +93,15 @@ fn sources(conn: &Connection, range: &Range, month: &str) -> Result<(i64, Vec<Va
     Ok((total, shown))
 }
 
-pub fn income(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+pub fn income(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let months = on::months(input, on)?;
     let (Some(first), Some(last)) = (months.shown.first(), months.shown.last()) else {
         return Ok(json!({ "on": on.to_string(), "months": [] }));
     };
     let range = Range {
-        from: first.first().to_string(),
+        from: first.first.to_string(),
         to: last.last().to_string(),
     };
     let by_month = months

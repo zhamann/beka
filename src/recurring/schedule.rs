@@ -1,4 +1,6 @@
-use crate::dates::{Date, days_between};
+use jiff::civil::Date;
+
+use crate::dates::{add_days, add_months, days_between};
 
 pub const FREQUENCIES: [&str; 6] = [
     "weekly",
@@ -82,12 +84,12 @@ impl Frequency {
 
     pub fn step(self, date: Date, times: i64) -> Date {
         match self {
-            Self::Weekly => date.add_days(7 * times),
-            Self::Biweekly => date.add_days(14 * times),
-            Self::Monthly => date.add_months(times),
-            Self::Quarterly => date.add_months(3 * times),
-            Self::Semiannual => date.add_months(6 * times),
-            Self::Yearly => date.add_months(12 * times),
+            Self::Weekly => add_days(date, 7 * times),
+            Self::Biweekly => add_days(date, 14 * times),
+            Self::Monthly => add_months(date, times),
+            Self::Quarterly => add_months(date, 3 * times),
+            Self::Semiannual => add_months(date, 6 * times),
+            Self::Yearly => add_months(date, 12 * times),
         }
     }
 
@@ -128,7 +130,7 @@ mod tests {
     use super::*;
 
     fn date(text: &str) -> Date {
-        Date::parse(text).unwrap()
+        text.parse().unwrap()
     }
 
     #[test]

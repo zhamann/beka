@@ -24,7 +24,9 @@ pub fn outcome(db: &Path, args: &[&str]) -> Outcome {
         db.display().to_string(),
     ];
     full.extend(args.iter().map(ToString::to_string));
-    run(full, Layout::Compact, || unreachable!("always given --db"))
+    run(full, Layout::Compact, ON.parse().unwrap(), || {
+        unreachable!("always given --db")
+    })
 }
 
 pub fn beka(db: &Path, args: &[&str]) -> Value {

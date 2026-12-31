@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use jiff::civil::Date;
 use rusqlite::Connection;
 
 use crate::error::Result;
@@ -9,7 +10,7 @@ pub const KEEP: usize = 14;
 pub fn daily(
     conn: &Connection,
     db_path: &Path,
-    today: &str,
+    today: Date,
     keep: usize,
 ) -> Result<Option<PathBuf>> {
     let dir = db_path.parent().unwrap_or(Path::new("")).join("backups");
@@ -60,6 +61,7 @@ fn is_copy(path: &Path, prefix: &str) -> bool {
 mod tests {
     use super::*;
     use crate::db;
+    use jiff::civil::date;
 
     #[test]
     fn copies_once_a_day_and_prunes_old_copies() {
@@ -69,9 +71,9 @@ mod tests {
         conn.execute_batch("INSERT INTO members (name) VALUES ('Sam');")
             .unwrap();
 
-        let first = daily(&conn, &path, "2026-12-01", 2).unwrap().unwrap();
+        let first = daily(&conn, &path, date(2026, 12, 1), 2).unwrap().unwrap();
         assert_eq!(first, dir.path().join("backups/beka-2026-12-01.db"));
-        assert_eq!(daily(&conn, &path, "2026-12-01", 2).unwrap(), None);
+        assert_eq!(daily(&conn, &path, date(2026, 12, 1), 2).unwrap(), None);
         let copied: i64 = Connection::open(&first)
             .unwrap()
             .query_row("SELECT count(*) FROM members", [], |row| row.get(0))
@@ -79,8 +81,8 @@ mod tests {
         assert_eq!(copied, 1);
 
         std::fs::write(dir.path().join("backups/notes.txt"), "keep me").unwrap();
-        daily(&conn, &path, "2026-12-02", 2).unwrap();
-        daily(&conn, &path, "2026-12-03", 2).unwrap();
+        daily(&conn, &path, date(2026, 12, 2), 2).unwrap();
+        daily(&conn, &path, date(2026, 12, 3), 2).unwrap();
         let mut left: Vec<String> = std::fs::read_dir(dir.path().join("backups"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())

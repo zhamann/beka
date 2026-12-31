@@ -1,8 +1,7 @@
-use rusqlite::Connection;
+use jiff::civil::Date;
 
-use crate::command::{Field, Input, Kind};
-use crate::dates::{Date, Month};
-use crate::db;
+use crate::command::{Context, Field, Input, Kind};
+use crate::dates::Month;
 use crate::error::{Error, Result};
 
 pub fn field() -> Field {
@@ -13,16 +12,8 @@ pub fn field() -> Field {
     )
 }
 
-pub fn day(conn: &Connection, input: &Input) -> Result<Date> {
-    match input.text("on") {
-        Some(text) => parse(text),
-        None => parse(&db::today(conn)?),
-    }
-}
-
-pub fn parse(text: &str) -> Result<Date> {
-    Date::parse(text)
-        .ok_or_else(|| Error::usage(format!("\"{text}\" isn't a date written YYYY-MM-DD.")))
+pub fn day(context: &Context, input: &Input) -> Date {
+    input.date("on").unwrap_or(context.today)
 }
 
 pub fn month_fields() -> [Field; 2] {
@@ -56,7 +47,7 @@ impl Months {
 }
 
 pub fn months(input: &Input, on: Date) -> Result<Months> {
-    let this = on.month();
+    let this = Month::of(on);
     let given = |name: &str| -> Result<Option<Month>> {
         input
             .text(name)

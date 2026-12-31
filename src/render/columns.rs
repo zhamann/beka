@@ -39,16 +39,16 @@ fn step(most: i64) -> i64 {
 
 fn tick(column: &Column, first: bool) -> String {
     let month = column.month;
-    let year = if first || month.month == 1 {
-        format!("<small>{}</small>", month.year)
+    let label = if first || month.first.month() == 1 {
+        "%b<small>%Y</small>"
     } else {
-        String::new()
+        "%b"
     };
     let note = if column.partial { " so far" } else { "" };
     format!(
-        "<span title=\"{}{note}\">{}{year}</span>",
+        "<span title=\"{}{note}\">{}</span>",
         month.name(),
-        month.abbreviation()
+        month.first.strftime(label)
     )
 }
 

@@ -2,6 +2,7 @@ use rusqlite::Connection;
 
 use super::payments::{self, Payment};
 use crate::cards;
+use crate::command::Context;
 use crate::error::Result;
 
 struct Unlinked {
@@ -83,13 +84,13 @@ pub fn link_all(conn: &Connection) -> Result<usize> {
     Ok(linked)
 }
 
-pub fn after_transaction_write(conn: &Connection, _id: i64, _today: &str) -> Result<()> {
-    link_all(conn).map(drop)
+pub fn after_transaction_write(context: &Context, _id: i64) -> Result<()> {
+    link_all(context.conn).map(drop)
 }
 
-pub fn after_account_write(conn: &Connection, id: i64, today: &str) -> Result<()> {
-    cards::sync_annual_fee(conn, id, today)?;
-    link_all(conn).map(drop)
+pub fn after_account_write(context: &Context, id: i64) -> Result<()> {
+    cards::sync_annual_fee(context, id)?;
+    link_all(context.conn).map(drop)
 }
 
 #[cfg(test)]

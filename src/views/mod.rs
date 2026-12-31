@@ -3,19 +3,18 @@ pub mod overview;
 pub mod spending;
 mod status;
 
-use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::command::{Command, Field, Handler, Input, Kind};
+use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::Result;
 use crate::{notes, on};
 
-type View = fn(&Connection, &Input) -> Result<Value>;
+type View = fn(&Context, &Input) -> Result<Value>;
 
 fn with_notes(view: View) -> Handler {
-    Handler::Read(Box::new(move |conn, input| {
-        let mut shown = view(conn, input)?;
-        shown["notes"] = notes::all(conn)?;
+    Handler::Read(Box::new(move |context, input| {
+        let mut shown = view(context, input)?;
+        shown["notes"] = notes::all(context.conn)?;
         Ok(shown)
     }))
 }

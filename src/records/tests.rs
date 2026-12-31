@@ -2,6 +2,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::cli::{Layout, Outcome, run};
+use crate::household::ON;
 
 struct Household {
     dir: TempDir,
@@ -24,7 +25,7 @@ impl Household {
             db.display().to_string(),
         ];
         full.extend(args.iter().map(|arg| arg.to_string()));
-        run(full, Layout::Compact, || {
+        run(full, Layout::Compact, ON.parse().unwrap(), || {
             unreachable!("tests always pass --db")
         })
     }

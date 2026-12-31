@@ -1,9 +1,10 @@
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::payments::{self, Payment};
 use super::schedule::{Frequency, median, near};
-use crate::dates::{Date, days_between};
+use crate::dates::days_between;
 use crate::error::Result;
 use crate::money::dollars;
 
@@ -90,18 +91,11 @@ fn unlinked_spending(conn: &Connection) -> Result<Vec<Vec<Charge>>> {
     )?;
     let rows = statement
         .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get(2)?,
-            ))
+            Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?))
         })?
-        .collect::<rusqlite::Result<Vec<(String, String, i64)>>>()?;
+        .collect::<rusqlite::Result<Vec<(String, Date, i64)>>>()?;
     let mut merchants: Vec<(String, Vec<Charge>)> = Vec::new();
     for (merchant, date, amount_cents) in rows {
-        let Some(date) = Date::parse(&date) else {
-            continue;
-        };
         let key = merchant.to_lowercase();
         let charge = Charge {
             merchant,
@@ -199,10 +193,7 @@ mod tests {
     use super::*;
 
     fn dates(texts: &[&str]) -> Vec<Date> {
-        texts
-            .iter()
-            .map(|text| Date::parse(text).unwrap())
-            .collect()
+        texts.iter().map(|text| text.parse().unwrap()).collect()
     }
 
     #[test]
