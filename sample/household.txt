@@ -1,0 +1,44 @@
+init
+members add --name Alex
+members add --name Sam
+accounts add --name 'Joint Checking' --kind checking
+accounts add --name 'High-Yield Savings' --kind savings
+accounts add --name Mortgage --kind loan --interest-rate 6.125 --minimum-payment 1645.18
+accounts add --name 'Car loan' --kind loan --interest-rate 5.49 --minimum-payment 412
+accounts add --name "Sam's student loan" --kind loan --owner Sam --interest-rate 6.8 --minimum-payment 265.4
+accounts add --name 'Everyday Visa' --kind credit_card --owner Alex --annual-fee 95 --annual-fee-month 4
+accounts add --name 'Grocery Cash Card' --kind credit_card --owner Sam --annual-fee 95 --annual-fee-month 9
+accounts add --name 'Flat 2% Card' --kind credit_card
+jobs add --member Alex --employer 'Brightline Logistics'
+jobs add --member Sam --employer 'Riverside Clinic'
+categories add --name 'Auto & Transport' --type spending
+categories add --name 'Bills & Utilities' --type spending
+categories add --name Business --type spending
+categories add --name 'Cash & Checks' --type spending
+categories add --name 'Charitable Donations' --type spending
+categories add --name 'Credit Card Payment' --type excluded
+categories add --name 'Dining & Drinks' --type spending
+categories add --name Education --type spending
+categories add --name 'Entertainment & Rec.' --type spending
+categories add --name 'Family Care' --type spending
+categories add --name Fees --type spending
+categories add --name Gifts --type spending
+categories add --name Groceries --type spending
+categories add --name 'Health & Wellness' --type spending
+categories add --name 'Home & Garden' --type spending
+categories add --name Ignore --type excluded
+categories add --name Income --type income
+categories add --name 'Internal Transfers' --type excluded
+categories add --name Investment --type excluded
+categories add --name Legal --type spending
+categories add --name 'Loan Payment' --type spending
+categories add --name Medical --type spending
+categories add --name 'Personal Care' --type spending
+categories add --name Pets --type spending
+categories add --name Reimbursement --type excluded
+categories add --name 'Savings Transfer' --type excluded
+categories add --name Shopping --type spending
+categories add --name 'Software & Tech' --type spending
+categories add --name Taxes --type spending
+categories add --name 'Travel & Vacation' --type spending
+import sample/transactions.csv --on 2026-11-06

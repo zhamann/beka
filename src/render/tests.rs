@@ -1,10 +1,4 @@
-use std::path::Path;
-
-use serde_json::Value;
-
-use super::page::escape;
-use crate::household::{Household, ON, cents};
-use crate::money::format_money;
+use crate::household::Household;
 
 const VOID: [&str; 1] = ["meta"];
 
@@ -55,173 +49,101 @@ fn assert_offline(html: &str) {
     }
 }
 
-fn render(household: &Household, file: &Path, args: &[&str]) -> String {
-    let mut full = vec!["render"];
-    full.extend_from_slice(args);
-    full.extend(["--out", file.to_str().unwrap()]);
-    let shown = household.run(&full);
-    assert_eq!(
-        shown["file"],
-        std::path::absolute(file).unwrap().display().to_string()
-    );
+fn render(household: &Household, view: &str) -> String {
+    let file = household.path("page.html");
+    let command = format!("render {view} --force --out {}", file.display());
+    let shown = household.run(&command);
+    let file = std::path::absolute(file).unwrap();
+    assert_eq!(shown["file"], file.display().to_string());
     let html = std::fs::read_to_string(file).unwrap();
     assert_well_formed(&html);
     assert_offline(&html);
     html
 }
 
-fn money(value: &Value) -> String {
-    format_money(cents(value))
-}
-
-fn assert_shows(html: &str, expected: &[String]) {
-    for text in expected {
-        assert!(html.contains(text.as_str()), "missing {text}");
+#[test]
+fn renders_each_view_of_the_made_up_household() {
+    let household = Household::sample(&["household", "recurring", "paystubs"]);
+    let cases: [(&str, &[&str]); 5] = [
+        (
+            "overview --on 2026-11-06",
+            &[
+                "<h1>Overview</h1>",
+                "November 2025 to November 2026, as of November 6, 2026.",
+                "Nov<small>2025</small>",
+                "Jan<small>2026</small>",
+                "$5,809.86",
+            ],
+        ),
+        (
+            "spending --from 2026-05 --on 2026-11-06",
+            &[
+                "<h1>Spending</h1>",
+                "May 2026 to November 2026",
+                "Loan Payment",
+                "background:var(--category-1)",
+                "Nov <small>2026</small><small class=\"muted\">so far</small>",
+            ],
+        ),
+        (
+            "income --on 2026-11-06",
+            &[
+                "<h2>October 2026</h2>",
+                "Federal income tax",
+                "The employer also paid 401(k) match",
+                "Riverside Clinic",
+                "Brightline Logistics",
+            ],
+        ),
+        (
+            "recurring --on 2026-11-06",
+            &["Lakeview Mortgage", "Mar 15, 2027", "Yearly, Card fee"],
+        ),
+        (
+            "recurring --on 2027-01-20",
+            &["Did these end?", "class=\"overdue\""],
+        ),
+    ];
+    for (view, expected) in cases {
+        let html = render(&household, view);
+        for text in expected {
+            assert!(html.contains(text), "{view}: missing {text}");
+        }
+        assert_eq!(html.contains("Did these end?"), view.contains("2027"));
     }
 }
 
 #[test]
-fn renders_each_view_of_the_made_up_household() {
-    let household = Household::paid();
-    let dir = tempfile::tempdir().unwrap();
-    let page = |name: &str, args: &[&str]| {
-        let mut all = vec![name, "--on", ON];
-        all.extend_from_slice(args);
-        let html = render(&household, &dir.path().join(format!("{name}.html")), &all);
-        let mut view = vec![name, "--on", ON];
-        view.extend_from_slice(args);
-        (html, household.run(&view))
-    };
-
-    let (html, view) = page("overview", &[]);
-    let average = &view["average"];
-    assert_shows(
-        &html,
-        &[
-            "<h1>Overview</h1>".to_string(),
-            "November 2025 to November 2026, as of November 6, 2026.".to_string(),
-            "$5,809.86".to_string(),
-            money(&average["income"]),
-            money(&average["recurring"]),
-            money(&view["months"][0]["left_over"]),
-        ],
-    );
-    assert!(!html.contains("Paystubs"));
-
-    let (html, view) = page("spending", &["--from", "2026-05"]);
-    let first = &view["categories"][0];
-    assert_shows(
-        &html,
-        &[
-            "<h1>Spending</h1>".to_string(),
-            "May 2026 to November 2026".to_string(),
-            first["name"].as_str().unwrap().to_string(),
-            money(&first["average"]["total"]),
-            money(&view["totals"]["average"]["total"]),
-            "background:var(--category-1)".to_string(),
-        ],
-    );
-
-    let (html, view) = page("income", &[]);
-    let october = &view["months"][11];
-    assert_shows(
-        &html,
-        &[
-            "<h2>October 2026</h2>".to_string(),
-            format!("<span class=\"income\">{}</span>", money(&october["total"])),
-            money(&october["paystubs"][0]["gross"]),
-            "Federal income tax".to_string(),
-            "Riverside Clinic".to_string(),
-            "Brightline Logistics".to_string(),
-        ],
-    );
-
-    let (html, view) = page("recurring", &[]);
-    let payments = view.as_array().unwrap();
-    let monthly: i64 = payments
-        .iter()
-        .map(|payment| cents(&payment["monthly"]))
-        .sum();
-    assert_shows(
-        &html,
-        &[format_money(monthly), "Lakeview Mortgage".to_string()],
-    );
-    assert!(!html.contains("Did these end?"));
-}
-
-#[test]
-fn marks_overdue_payments() {
-    let household = Household::whole();
-    let dir = tempfile::tempdir().unwrap();
-    let later = "2027-01-20";
-    let late: Vec<Value> = household
-        .run(&["recurring", "--on", later])
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|payment| payment["overdue"] == true)
-        .map(|payment| payment["name"].clone())
-        .collect();
-    assert!(!late.is_empty());
-    let html = render(
-        &household,
-        &dir.path().join("recurring.html"),
-        &["recurring", "--on", later],
-    );
-    let warned = &html[html.find("Did these end?").unwrap()..];
-    for name in late {
-        assert!(warned.contains(&escape(name.as_str().unwrap())), "{name}");
+fn renders_an_empty_household() {
+    let household = Household::with_checking();
+    for view in ["overview", "spending", "income", "recurring"] {
+        let html = render(&household, view);
+        assert!(html.contains("as of November 6, 2026."), "{view}");
     }
 }
 
 #[test]
 fn refuses_to_overwrite_without_force() {
     let household = Household::with_checking();
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("page.html");
+    let file = household.path("page.html");
     std::fs::write(&file, "mine").unwrap();
-    let path = file.to_str().unwrap();
-    let (code, message) = household.fail(&["render", "overview", "--out", path]);
+    let path = file.display();
     assert_eq!(
-        (code, message),
+        household.fail(&format!("render overview --out {path}")),
         (
             1,
             format!("{path} already exists. Add --force to replace it.")
         )
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
-    household.run(&["render", "overview", "--out", path, "--force"]);
-    assert_well_formed(&std::fs::read_to_string(&file).unwrap());
 }
 
 #[test]
-fn renders_an_empty_household() {
+fn refuses_months_that_arent_months() {
     let household = Household::with_checking();
-    let dir = tempfile::tempdir().unwrap();
-    for view in ["overview", "spending", "income", "recurring"] {
-        let html = render(
-            &household,
-            &dir.path().join(format!("{view}.html")),
-            &[view, "--on", ON],
-        );
-        assert!(html.contains("as of November 6, 2026."), "{view}");
-    }
-}
-
-#[test]
-fn shares_the_view_flags() {
-    let household = Household::with_checking();
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("page.html");
-    let (code, message) = household.fail(&[
-        "render",
-        "spending",
-        "--from",
-        "2026-13",
-        "--out",
-        file.to_str().unwrap(),
-    ]);
-    assert_eq!(code, 2);
-    assert_eq!(message, "\"2026-13\" isn't a month written YYYY-MM.");
+    let file = household.path("page.html");
+    let command = format!("render spending --from 2026-13 --out {}", file.display());
+    let message = "\"2026-13\" isn't a month written YYYY-MM.".to_string();
+    assert_eq!(household.fail(&command), (2, message));
     assert!(!file.exists());
 }

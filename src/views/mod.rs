@@ -87,17 +87,10 @@ mod tests {
 
     fn household() -> Household {
         let household = Household::with_checking();
-        household.run(&["categories", "add", "--name", "Salary", "--type", "income"]);
-        household.run(&[
-            "categories",
-            "add",
-            "--name",
-            "Transfers",
-            "--type",
-            "excluded",
-        ]);
-        household.run(&["members", "add", "--name", "Sam"]);
-        household.run(&["jobs", "add", "--member", "Sam", "--employer", "Acme"]);
+        household.run("categories add --name Salary --type income");
+        household.run("categories add --name Transfers --type excluded");
+        household.run("members add --name Sam");
+        household.run("jobs add --member Sam --employer Acme");
         household.import(
             &[
                 "2026-03-05,Netflix,NETFLIX.COM,-15.49,Uncategorized,Checking",
@@ -109,28 +102,8 @@ mod tests {
             ],
             ON,
         );
-        household.run(&[
-            "recurring",
-            "add",
-            "--merchant",
-            "Netflix",
-            "--frequency",
-            "monthly",
-        ]);
-        household.run(&[
-            "paystubs",
-            "add",
-            "--job",
-            "Acme",
-            "--date",
-            "2026-04-30",
-            "--gross",
-            "3000",
-            "--net",
-            "2200",
-            "--lines",
-            r#"[{"name": "Federal income tax", "amount": 500, "kind": "tax"}, {"name": "Federal income tax", "amount": 100, "kind": "tax"}, {"name": "401(k)", "amount": 200, "kind": "pre_tax"}]"#,
-        ]);
+        household.run("recurring add --merchant Netflix --frequency monthly");
+        household.run(r#"paystubs add --job Acme --date 2026-04-30 --gross 3000 --net 2200 --lines '[{"name": "Federal income tax", "amount": 500, "kind": "tax"}, {"name": "Federal income tax", "amount": 100, "kind": "tax"}, {"name": "401(k)", "amount": 200, "kind": "pre_tax"}]'"#);
         household
     }
 
@@ -152,21 +125,14 @@ mod tests {
         let household = household();
         for view in ["overview", "spending", "income", "status"] {
             assert_eq!(
-                household.run(&[view, "--on", ON])["notes"],
+                household.run(&format!("{view} --on {ON}"))["notes"],
                 json!([]),
                 "{view}"
             );
         }
-        household.run(&[
-            "notes",
-            "add",
-            "--topic",
-            "Partner's pay",
-            "--text",
-            "Deposits go to an account not imported yet.",
-        ]);
+        household.run(r#"notes add --topic "Partner's pay" --text 'Deposits go to an account not imported yet.'"#);
         for view in ["overview", "spending", "income", "status"] {
-            let notes = &household.run(&[view, "--on", ON])["notes"];
+            let notes = &household.run(&format!("{view} --on {ON}"))["notes"];
             assert_eq!(notes[0]["topic"], "Partner's pay", "{view}");
             assert_eq!(notes.as_array().unwrap().len(), 1, "{view}");
         }
@@ -174,7 +140,7 @@ mod tests {
 
     #[test]
     fn overview_splits_each_month_into_income_recurring_and_spending() {
-        let shown = household().run(&["overview", "--from", "2026-03", "--on", ON]);
+        let shown = household().run(&format!("overview --from 2026-03 --on {ON}"));
         assert_eq!(
             *month(&shown, "2026-04"),
             parsed(
@@ -191,30 +157,15 @@ mod tests {
     #[test]
     fn overview_never_adds_paystubs_to_income() {
         let household = household();
-        household.run(&[
-            "paystubs",
-            "add",
-            "--job",
-            "Acme",
-            "--date",
-            "2026-04-15",
-            "--gross",
-            "1000",
-            "--net",
-            "800",
-            "--lines",
-            "[]",
-        ]);
-        let shown = household.run(&[
-            "overview", "--from", "2026-04", "--to", "2026-04", "--on", ON,
-        ]);
+        household
+            .run("paystubs add --job Acme --date 2026-04-15 --gross 1000 --net 800 --lines '[]'");
+        let shown = household.run(&format!("overview --from 2026-04 --to 2026-04 --on {ON}"));
         assert_eq!(month(&shown, "2026-04")["income"], parsed("2450.00"));
     }
 
     #[test]
     fn income_totals_paystub_lines_by_name() {
-        let shown =
-            household().run(&["income", "--from", "2026-04", "--to", "2026-04", "--on", ON]);
+        let shown = household().run(&format!("income --from 2026-04 --to 2026-04 --on {ON}"));
         let april = month(&shown, "2026-04");
         assert_eq!(april["total"], parsed("2450.00"));
         let job = &april["paystubs"][0];
@@ -240,7 +191,7 @@ mod tests {
 
     #[test]
     fn spending_shows_the_recurring_part_of_each_category() {
-        let shown = household().run(&["spending", "--from", "2026-04", "--on", ON]);
+        let shown = household().run(&format!("spending --from 2026-04 --on {ON}"));
         let categories = shown["categories"].as_array().unwrap();
         assert_eq!(categories.len(), 1);
         assert_eq!(
@@ -253,7 +204,7 @@ mod tests {
     fn status_reminds_about_stale_uncategorized_and_overdue() {
         let household = household();
         let kinds = |on: &str| -> Vec<Value> {
-            household.run(&["status", "--on", on])["reminders"]
+            household.run(&format!("status --on {on}"))["reminders"]
                 .as_array()
                 .unwrap()
                 .iter()

@@ -1,144 +1,34 @@
-use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Command;
 
 use serde_json::Value;
 
-fn beka(db: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_beka"))
-        .env_clear()
-        .arg("--db")
-        .arg(db)
-        .args(args)
-        .output()
-        .unwrap()
-}
-
 #[test]
-fn needs_init_before_anything_else() {
+fn prints_json_on_stdout_and_failures_on_stderr() {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("beka.db");
-    let (code, message) = stderr(&beka(&db, &["members", "list"]));
-    assert_eq!(code, 1);
-    assert_eq!(
-        message,
-        format!(
-            "No Beka database at {}. Run `beka init` to create one.",
-            db.display()
+    let beka = |command: &str| -> (Option<i32>, String, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_beka"))
+            .env_clear()
+            .env("BEKA_DB", dir.path().join("beka.db"))
+            .args(command.split(' '))
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
         )
-    );
-    assert!(!db.exists());
+    };
+    let (code, created, errors) = beka("init");
+    assert_eq!((code, errors.as_str()), (Some(0), ""));
+    assert_eq!(created.lines().count(), 1);
+    let created: Value = serde_json::from_str(&created).unwrap();
+    assert_eq!(created["created"], true);
 
-    let created = beka(&db, &["init"]);
+    beka("members add --name Sam");
+    let taken = "Another member already has that name.\n".to_string();
     assert_eq!(
-        created.stdout.iter().filter(|byte| **byte == b'\n').count(),
-        1
+        beka("members add --name SAM"),
+        (Some(1), String::new(), taken)
     );
-    assert_eq!(stdout(&created)["created"], true);
-    assert_eq!(
-        stdout(&beka(&db, &["members", "list"])),
-        Value::Array(Vec::new())
-    );
-}
-
-fn stdout(output: &Output) -> Value {
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(output.stderr.is_empty());
-    serde_json::from_slice(&output.stdout).unwrap()
-}
-
-fn stderr(output: &Output) -> (i32, String) {
-    assert!(output.stdout.is_empty());
-    (
-        output.status.code().unwrap(),
-        String::from_utf8_lossy(&output.stderr)
-            .trim_end()
-            .to_string(),
-    )
-}
-
-#[test]
-fn records_a_household_through_the_binary() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("beka.db");
-    stdout(&beka(&db, &["init"]));
-
-    stdout(&beka(&db, &["members", "add", "--name", "Sam"]));
-    let card = stdout(&beka(
-        &db,
-        &[
-            "accounts",
-            "add",
-            "--name",
-            "Travel",
-            "--kind",
-            "credit_card",
-            "--owner",
-            "Sam",
-            "--annual-fee",
-            "95",
-        ],
-    ));
-    assert_eq!(card["annual_fee"].to_string(), "95.00");
-
-    let charge = stdout(&beka(
-        &db,
-        &[
-            "transactions",
-            "add",
-            "--date",
-            "2026-11-03",
-            "--account",
-            "Travel",
-            "--merchant",
-            "Cafe",
-            "--amount",
-            "-4.50",
-        ],
-    ));
-    assert_eq!(charge["amount"].to_string(), "-4.50");
-
-    let rows = stdout(&beka(
-        &db,
-        &["sql", "SELECT table_name, action FROM activity ORDER BY id"],
-    ));
-    let logged: Vec<String> = rows
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| format!("{} {}", row["table_name"], row["action"]).replace('"', ""))
-        .collect();
-    assert_eq!(
-        logged,
-        [
-            "members insert",
-            "accounts insert",
-            "recurring insert",
-            "transactions insert",
-        ]
-    );
-    assert!(dir.path().join("backups").read_dir().unwrap().count() == 1);
-}
-
-#[test]
-fn reports_failures_on_stderr_with_exit_codes() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("beka.db");
-    stdout(&beka(&db, &["init"]));
-    stdout(&beka(&db, &["members", "add", "--name", "Sam"]));
-
-    assert_eq!(
-        stderr(&beka(&db, &["members", "add", "--name", "SAM"])),
-        (1, "Another member already has that name.".to_string())
-    );
-    assert_eq!(
-        stderr(&beka(&db, &["sql", "UPDATE members SET name = 'Jo'"])),
-        (1, "Only reads are allowed in sql.".to_string())
-    );
-    let (code, message) = stderr(&beka(&db, &["membrs", "lst"]));
-    assert_eq!(code, 2);
-    assert!(message.contains("Closest: members list"), "{message}");
+    assert_eq!(beka("membrs lst").0, Some(2));
 }

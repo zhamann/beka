@@ -1,0 +1,170 @@
+{
+  "months": [
+    {
+      "month": "2025-11",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 31.03, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9686.79
+    },
+    {
+      "month": "2025-12",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 29.70, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9685.46
+    },
+    {
+      "month": "2026-01",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 33.00, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9688.76
+    },
+    {
+      "month": "2026-02",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 28.17, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9683.93
+    },
+    {
+      "month": "2026-03",
+      "paystubs": [
+        {"gross": 12844.03, "job": "Brightline Logistics", "lines": [{"amount": 1027.51, "kind": "pre_tax", "name": "401(k)"}, {"amount": 2311.92, "kind": "tax", "name": "Federal income tax"}, {"amount": 796.32, "kind": "tax", "name": "Social Security"}, {"amount": 186.23, "kind": "tax", "name": "Medicare"}, {"amount": 815.63, "kind": "tax", "name": "State income tax"}, {"amount": 513.75, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 7706.42, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 7706.42, "category": "Income", "merchant": "Brightline Logistics", "transactions": 6},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 34.69, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 12339.25
+    },
+    {
+      "month": "2026-04",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 28.32, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9684.08
+    },
+    {
+      "month": "2026-05",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5472.21, "category": "Income", "merchant": "Riverside Clinic", "transactions": 3},
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 35.27, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 11515.10
+    },
+    {
+      "month": "2026-06",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 29.24, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9685.00
+    },
+    {
+      "month": "2026-07",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 28.87, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9684.63
+    },
+    {
+      "month": "2026-08",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 31.54, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9687.30
+    },
+    {
+      "month": "2026-09",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 3648.14, "category": "Income", "merchant": "Riverside Clinic", "transactions": 2},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 34.79, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 9690.55
+    },
+    {
+      "month": "2026-10",
+      "paystubs": [
+        {"gross": 8429.36, "job": "Brightline Logistics", "lines": [{"amount": 674.34, "kind": "pre_tax", "name": "401(k)"}, {"amount": 1517.28, "kind": "tax", "name": "Federal income tax"}, {"amount": 522.62, "kind": "tax", "name": "Social Security"}, {"amount": 122.22, "kind": "tax", "name": "Medicare"}, {"amount": 535.28, "kind": "tax", "name": "State income tax"}, {"amount": 337.16, "kind": "employer", "name": "401(k) match"}], "member": "Alex", "net": 5057.62, "paystubs": 2}
+      ],
+      "sources": [
+        {"amount": 5472.21, "category": "Income", "merchant": "Riverside Clinic", "transactions": 3},
+        {"amount": 5057.62, "category": "Income", "merchant": "Brightline Logistics", "transactions": 4},
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1},
+        {"amount": 31.04, "category": "Income", "merchant": "Interest", "transactions": 1}
+      ],
+      "total": 11510.87
+    },
+    {
+      "month": "2026-11",
+      "paystubs": [],
+      "sources": [
+        {"amount": 950.00, "category": "Income", "merchant": "Rental income", "transactions": 1}
+      ],
+      "total": 950.00
+    }
+  ],
+  "notes": [],
+  "on": "2026-11-06"
+}

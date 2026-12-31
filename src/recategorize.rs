@@ -109,22 +109,8 @@ mod tests {
 
     fn household() -> Household {
         let household = Household::with_checking();
-        household.run(&[
-            "categories",
-            "add",
-            "--name",
-            "Streaming",
-            "--type",
-            "spending",
-        ]);
-        household.run(&[
-            "categories",
-            "add",
-            "--name",
-            "Groceries",
-            "--type",
-            "spending",
-        ]);
+        household.run("categories add --name Streaming --type spending");
+        household.run("categories add --name Groceries --type spending");
         household.import(
             &[
                 "2026-04-05,Netflix,NETFLIX.COM,-15.49,Uncategorized,Checking",
@@ -139,30 +125,17 @@ mod tests {
     #[test]
     fn moves_a_merchants_transactions() {
         let household = household();
-        let moved = household.run(&[
-            "recategorize",
-            "--category",
-            "Streaming",
-            "--merchant",
-            "netflix",
-            "--only-from",
-            "Uncategorized",
-        ]);
+        let moved = household
+            .run("recategorize --category Streaming --merchant netflix --only-from Uncategorized");
         assert_eq!(moved["transactions"], json!([1]));
-        let moved = household.run(&[
-            "recategorize",
-            "--category",
-            "Streaming",
-            "--merchant",
-            "Netflix",
-        ]);
+        let moved = household.run("recategorize --category Streaming --merchant Netflix");
         assert_eq!(moved["transactions"], json!([2]));
     }
 
     #[test]
     fn moves_transactions_by_id() {
         let household = household();
-        let moved = household.run(&["recategorize", "--ids", "1", "3", "--category", "Groceries"]);
+        let moved = household.run("recategorize --ids 1 3 --category Groceries");
         assert_eq!(
             (moved["category"].clone(), moved["transactions"].clone()),
             (json!("Groceries"), json!([1, 3]))
@@ -172,20 +145,12 @@ mod tests {
     #[test]
     fn needs_ids_or_a_merchant() {
         let household = household();
-        for args in [
-            &["recategorize", "--category", "Groceries"][..],
-            &[
-                "recategorize",
-                "--category",
-                "Groceries",
-                "--ids",
-                "1",
-                "--merchant",
-                "Netflix",
-            ],
+        for command in [
+            "recategorize --category Groceries",
+            "recategorize --category Groceries --ids 1 --merchant Netflix",
         ] {
             assert_eq!(
-                household.fail(args),
+                household.fail(command),
                 (
                     2,
                     "Say which transactions with either --ids or --merchant.".to_string()

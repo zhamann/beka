@@ -1,0 +1,26 @@
+{
+  "average": {
+    "income": 10211.81,
+    "left_over": 5809.86,
+    "months": 12,
+    "recurring": 2846.72,
+    "spending": 1555.23
+  },
+  "months": [
+    {"complete": true, "income": 9686.79, "left_over": 5676.96, "month": "2025-11", "recurring": 2834.49, "spending": 1175.34},
+    {"complete": true, "income": 9685.46, "left_over": 4823.75, "month": "2025-12", "recurring": 2833.11, "spending": 2028.60},
+    {"complete": true, "income": 9688.76, "left_over": 5423.08, "month": "2026-01", "recurring": 2810.42, "spending": 1455.26},
+    {"complete": true, "income": 9683.93, "left_over": 5356.03, "month": "2026-02", "recurring": 2771.78, "spending": 1556.12},
+    {"complete": true, "income": 12339.25, "left_over": 8083.71, "month": "2026-03", "recurring": 2903.68, "spending": 1351.86},
+    {"complete": true, "income": 9684.08, "left_over": 5382.83, "month": "2026-04", "recurring": 2830.28, "spending": 1470.97},
+    {"complete": true, "income": 11515.10, "left_over": 7261.67, "month": "2026-05", "recurring": 2813.42, "spending": 1440.01},
+    {"complete": true, "income": 9685.00, "left_over": 4446.79, "month": "2026-06", "recurring": 2807.56, "spending": 2430.65},
+    {"complete": true, "income": 9684.63, "left_over": 5289.52, "month": "2026-07", "recurring": 2997.32, "spending": 1397.79},
+    {"complete": true, "income": 9687.30, "left_over": 5676.81, "month": "2026-08", "recurring": 2934.95, "spending": 1075.54},
+    {"complete": true, "income": 9690.55, "left_over": 5201.99, "month": "2026-09", "recurring": 2747.37, "spending": 1741.19},
+    {"complete": true, "income": 11510.87, "left_over": 7095.25, "month": "2026-10", "recurring": 2876.20, "spending": 1539.42},
+    {"complete": false, "income": 950.00, "left_over": -2002.03, "month": "2026-11", "recurring": 2302.33, "spending": 649.70}
+  ],
+  "notes": [],
+  "on": "2026-11-06"
+}
