@@ -2,9 +2,8 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use crate::csv;
-use crate::dates::Date;
 use crate::error::{Error, Result};
+use crate::{csv, dates};
 
 pub const COLUMNS: [&str; 6] = [
     "date",
@@ -75,7 +74,7 @@ pub fn parse_date(text: &str) -> Option<String> {
         }
         _ => value.to_string(),
     };
-    Date::parse(&iso).map(|date| date.to_string())
+    dates::parse(&iso).ok().map(|date| date.to_string())
 }
 
 struct Named {

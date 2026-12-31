@@ -1,15 +1,15 @@
+use jiff::civil::Date;
 use serde_json::Value;
 
-use super::page::{Page, cents, date, document, escape, items, plural, sheet, text};
-use crate::dates::Date;
+use super::page::{Page, cents, date, document, escape, items, long, plural, sheet, text};
 use crate::money::format_money;
 
 const OVERDUE: &str = "<span class=\"badge\">Overdue</span>";
 
 fn when(value: &Value, on: Date) -> String {
     match date(value) {
-        Some(day) if day.year == on.year => day.short(),
-        Some(day) => format!("{}, {}", day.short(), day.year),
+        Some(day) if day.year() == on.year() => day.strftime("%b %-d").to_string(),
+        Some(day) => day.strftime("%b %-d, %Y").to_string(),
         None => "\u{2014}".to_string(),
     }
 }
@@ -104,7 +104,7 @@ pub fn page(payments: &Value, on: Date) -> String {
     ));
     document(&Page {
         title: "Recurring",
-        lede: format!("Active recurring payments as of {}.", on.long()),
+        lede: format!("Active recurring payments as of {}.", long(on)),
         sections,
     })
 }

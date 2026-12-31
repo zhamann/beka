@@ -13,10 +13,9 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::command::{Command, Field, Handler, Input, Kind};
+use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::{Error, Result};
 use crate::{on, views};
 
@@ -48,14 +47,15 @@ pub fn command() -> Command {
     )
 }
 
-fn render(conn: &Connection, input: &Input) -> Result<Value> {
+fn render(context: &Context, input: &Input) -> Result<Value> {
     let html = match input.text("view").unwrap_or_default() {
-        "spending" => spending::page(&views::spending::spending(conn, input)?),
-        "income" => income::page(&views::income::income(conn, input)?),
-        "recurring" => {
-            recurring::page(&crate::recurring::list(conn, input)?, on::day(conn, input)?)
-        }
-        _ => overview::page(&views::overview::overview(conn, input)?),
+        "spending" => spending::page(&views::spending::spending(context, input)?),
+        "income" => income::page(&views::income::income(context, input)?),
+        "recurring" => recurring::page(
+            &crate::recurring::list(context, input)?,
+            on::day(context, input),
+        ),
+        _ => overview::page(&views::overview::overview(context, input)?),
     };
     let path = Path::new(input.text("out").unwrap_or_default());
     write(path, &html, input.switch("force"))?;

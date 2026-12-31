@@ -1,7 +1,8 @@
+use jiff::civil::Date;
 use serde_json::Value;
 
 use super::fonts;
-use crate::dates::{Date, Month};
+use crate::dates::{self, Month};
 use crate::money::{format_money, parse_dollars};
 
 const STYLE: &str = include_str!("../../assets/page.css");
@@ -94,7 +95,7 @@ pub fn month(value: &Value) -> Option<Month> {
 }
 
 pub fn date(value: &Value) -> Option<Date> {
-    Date::parse(text(value))
+    dates::parse(text(value)).ok()
 }
 
 pub fn period(months: &[Month]) -> String {
@@ -107,9 +108,13 @@ pub fn period(months: &[Month]) -> String {
     }
 }
 
+pub fn long(date: Date) -> String {
+    date.strftime("%B %-d, %Y").to_string()
+}
+
 pub fn monthly_lede(months: &[Month], on: Option<Date>) -> String {
     match on {
-        Some(on) => format!("{}, as of {}.", period(months), on.long()),
+        Some(on) => format!("{}, as of {}.", period(months), long(on)),
         None => format!("{}.", period(months)),
     }
 }

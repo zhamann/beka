@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use super::rows::{self, Row};
-use crate::command::{Change, Input};
+use crate::command::{Context, Input};
 use crate::error::{Error, Result};
 use crate::money::dollars;
 use crate::on;
@@ -146,15 +146,12 @@ fn file_name(path: &str) -> String {
         .unwrap_or_default()
 }
 
-pub fn import(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn import(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let path = input.text("csv").unwrap_or_default();
     let text = std::fs::read_to_string(path)
         .map_err(|error| Error::failed(format!("Couldn't read {path}: {error}.")))?;
-    let on = match input.text("on") {
-        Some(text) => on::parse(text)?,
-        None => on::parse(change.today)?,
-    };
+    let on = on::day(context, input);
     let rows = rows::read(conn, &text)?;
     let skipped = duplicates(conn, &rows)?;
     let usual = usual_categories(conn)?;
@@ -254,16 +251,18 @@ fn summary(row: &rusqlite::Row) -> rusqlite::Result<Value> {
     }))
 }
 
-pub fn list(conn: &Connection, _input: &Input) -> Result<Value> {
-    let mut statement = conn.prepare(&format!("{SUMMARY} GROUP BY i.id ORDER BY i.id DESC"))?;
+pub fn list(context: &Context, _input: &Input) -> Result<Value> {
+    let mut statement = context
+        .conn
+        .prepare(&format!("{SUMMARY} GROUP BY i.id ORDER BY i.id DESC"))?;
     let found = statement
         .query_map([], summary)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(Value::Array(found))
 }
 
-pub fn undo(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn undo(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let id = input
         .integer("id")
         .ok_or_else(|| Error::usage("Say which import by its id; beka import list shows them."))?;

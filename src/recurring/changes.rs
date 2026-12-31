@@ -4,9 +4,8 @@ use serde_json::{Value, json};
 use super::link::{charge_amounts, link_all};
 use super::payments::{self, Payment, describe};
 use super::schedule::{Frequency, median};
-use crate::command::{Change, Given, Input};
+use crate::command::{Context, Given, Input};
 use crate::error::{Error, Result};
-use crate::on;
 use crate::records::refs;
 
 fn reference(conn: &Connection, input: &Input, field: &str, table: &str) -> Result<Option<i64>> {
@@ -24,8 +23,8 @@ fn spread_wide(amounts: &[i64]) -> bool {
     middle > 0 && (high - low) * 10 > middle
 }
 
-pub fn add(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn add(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let merchant = input.text("merchant").unwrap_or_default().trim();
     let name = input.text("name").map(str::trim).unwrap_or(merchant);
     let frequency = input
@@ -44,10 +43,6 @@ pub fn add(change: &Change, input: &Input) -> Result<Value> {
     }
     let category = reference(conn, input, "category", "categories")?;
     let account = reference(conn, input, "account", "accounts")?;
-    let anchor = input.text("anchor");
-    if let Some(anchor) = anchor {
-        on::parse(anchor)?;
-    }
     let mut draft = Payment {
         id: 0,
         merchant: merchant.to_string(),
@@ -57,7 +52,7 @@ pub fn add(change: &Change, input: &Input) -> Result<Value> {
         reference_cents: amount,
         average: false,
         manual_cents: None,
-        anchor: None,
+        anchor: input.date("anchor"),
         category_id: category,
         account_id: account,
         card_id: None,
@@ -79,18 +74,18 @@ pub fn add(change: &Change, input: &Input) -> Result<Value> {
             if near_only { "near" } else { "any" },
             amount,
             if draft.average { "average" } else { "latest" },
-            anchor,
+            draft.anchor,
             category,
             account,
         ),
     )?;
     let id = conn.last_insert_rowid();
     link_all(conn)?;
-    describe(conn, &payments::one(conn, id)?, on::parse(change.today)?)
+    describe(conn, &payments::one(conn, id)?, context.today)
 }
 
-pub fn set_status(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn set_status(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let payment = payments::resolve(conn, input.text("payment").unwrap_or_default())?;
     let status = input.text("status").unwrap_or("active");
     if payment.card_id.is_some() && status != "active" {
@@ -113,17 +108,13 @@ pub fn set_status(change: &Change, input: &Input) -> Result<Value> {
         "active" => {
             conn.execute(
                 "UPDATE recurring SET checked_at = ?1 WHERE id = ?2",
-                (change.today, payment.id),
+                (context.today, payment.id),
             )?;
             link_all(conn)?;
         }
         _ => {}
     }
-    describe(
-        conn,
-        &payments::one(conn, payment.id)?,
-        on::parse(change.today)?,
-    )
+    describe(conn, &payments::one(conn, payment.id)?, context.today)
 }
 
 fn transaction_ids(conn: &Connection, input: &Input) -> Result<Vec<i64>> {
@@ -152,8 +143,8 @@ fn charged(conn: &Connection, id: i64) -> Result<bool> {
     Ok(amount.is_some_and(|amount| amount < 0))
 }
 
-pub fn link(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn link(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let payment = payments::resolve(conn, input.text("to").unwrap_or_default())?;
     if payment.status == "dismissed" {
         return Err(Error::failed(format!(
@@ -176,12 +167,12 @@ pub fn link(change: &Change, input: &Input) -> Result<Value> {
     }
     Ok(json!({
         "linked": ids,
-        "payment": describe(conn, &payment, on::parse(change.today)?)?,
+        "payment": describe(conn, &payment, context.today)?,
     }))
 }
 
-pub fn unlink(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+pub fn unlink(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let ids = transaction_ids(conn, input)?;
     for id in &ids {
         conn.execute(

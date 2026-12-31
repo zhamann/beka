@@ -2,21 +2,21 @@ use rusqlite::params_from_iter;
 use rusqlite::types::Value as Sql;
 use serde_json::{Value, json};
 
-use crate::command::{Change, Command, Field, Handler, Input, Kind};
+use crate::command::{Command, Context, Field, Handler, Input, Kind};
 use crate::error::{Error, Result};
 use crate::records::refs;
 use crate::recurring::link;
 
-fn ids(change: &Change, given: &str) -> Result<Vec<Sql>> {
+fn ids(context: &Context, given: &str) -> Result<Vec<Sql>> {
     given
         .split(|c: char| c == ',' || c.is_whitespace())
         .filter(|word| !word.is_empty())
-        .map(|word| refs::resolve(change.conn, "transactions", word).map(Sql::Integer))
+        .map(|word| refs::resolve(context.conn, "transactions", word).map(Sql::Integer))
         .collect()
 }
 
-fn recategorize(change: &Change, input: &Input) -> Result<Value> {
-    let conn = change.conn;
+fn recategorize(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let category = refs::resolve(
         conn,
         "categories",
@@ -26,7 +26,7 @@ fn recategorize(change: &Change, input: &Input) -> Result<Value> {
     let mut values = Vec::new();
     match (input.text("ids"), input.text("merchant")) {
         (Some(given), None) => {
-            let found = ids(change, given)?;
+            let found = ids(context, given)?;
             conditions.push(format!("id IN ({})", vec!["?"; found.len()].join(", ")));
             values.extend(found);
         }

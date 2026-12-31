@@ -3,11 +3,12 @@ use std::path::Path;
 
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Arg, ArgAction, ArgMatches};
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::error::Result;
-use crate::{lines, money};
+use crate::{dates, lines, money};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -31,6 +32,7 @@ pub enum Given {
     Integer(i64),
     Number(f64),
     Bool(bool),
+    Date(Date),
     Clear,
 }
 
@@ -70,19 +72,18 @@ impl Field {
     }
 }
 
-pub struct Change<'a> {
+pub struct Context<'a> {
     pub conn: &'a Connection,
-    pub today: &'a str,
+    pub today: Date,
 }
 
-type Reader = Box<dyn Fn(&Connection, &Input) -> Result<Value>>;
-pub type Writer = Box<dyn Fn(&Change, &Input) -> Result<Value>>;
+pub type Action = Box<dyn Fn(&Context, &Input) -> Result<Value>>;
 
 pub enum Handler {
     Catalog(fn(&[Command], &Input) -> Result<Value>),
     File(fn(&Path, &Input) -> Result<Value>),
-    Read(Reader),
-    Write(Writer),
+    Read(Action),
+    Write(Action),
 }
 
 pub struct Command {
@@ -195,6 +196,13 @@ impl Input {
         }
     }
 
+    pub fn date(&self, name: &str) -> Option<Date> {
+        match self.0.get(name) {
+            Some(Given::Date(date)) => Some(*date),
+            _ => None,
+        }
+    }
+
     pub fn switch(&self, name: &str) -> bool {
         matches!(self.0.get(name), Some(Given::Bool(true)))
     }
@@ -260,22 +268,9 @@ fn parse(kind: Kind, text: &str) -> std::result::Result<Given, String> {
             "false" | "no" | "0" => Ok(Given::Bool(false)),
             _ => Err(format!("\"{text}\" isn't true or false.")),
         },
-        Kind::Date => parse_date(text).map(Given::Text),
+        Kind::Date => dates::parse(text).map(Given::Date),
         Kind::Lines => lines::parse(text).map(Given::Text),
         _ => Ok(Given::Text(text.to_string())),
-    }
-}
-
-fn parse_date(text: &str) -> std::result::Result<String, String> {
-    let shape = text.len() == 10
-        && text.char_indices().all(|(index, c)| match index {
-            4 | 7 => c == '-',
-            _ => c.is_ascii_digit(),
-        });
-    if shape {
-        Ok(text.to_string())
-    } else {
-        Err(format!("\"{text}\" isn't a date written YYYY-MM-DD."))
     }
 }
 
@@ -373,7 +368,7 @@ mod tests {
     fn empty_values_clear_optional_fields() {
         assert_eq!(parse(Kind::Money, ""), Ok(Given::Clear));
         assert_eq!(parse(Kind::Text, ""), Ok(Given::Text(String::new())));
-        assert!(parse(Kind::Date, "2026-1-5").is_err());
+        assert!(parse(Kind::Date, "2026-02-30").is_err());
         assert_eq!(parse(Kind::Bool, "yes"), Ok(Given::Bool(true)));
     }
 }

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::command::Input;
+use crate::command::{Context, Input};
 use crate::dates::Month;
 use crate::error::Result;
 use crate::money::{dollars, share};
@@ -44,19 +44,16 @@ fn flows(conn: &Connection, months: &Months) -> Result<HashMap<String, Flow>> {
         return Ok(HashMap::new());
     };
     let mut statement = conn.prepare(FLOWS)?;
-    let rows = statement.query_map(
-        (first.first().to_string(), last.last().to_string()),
-        |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                Flow {
-                    income: row.get(1)?,
-                    recurring: row.get(2)?,
-                    spending: row.get(3)?,
-                },
-            ))
-        },
-    )?;
+    let rows = statement.query_map((first.first.to_string(), last.last().to_string()), |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            Flow {
+                income: row.get(1)?,
+                recurring: row.get(2)?,
+                spending: row.get(3)?,
+            },
+        ))
+    })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -76,8 +73,9 @@ fn average(flows: &HashMap<String, Flow>, complete: &[Month]) -> Flow {
     }
 }
 
-pub fn overview(conn: &Connection, input: &Input) -> Result<Value> {
-    let on = on::day(conn, input)?;
+pub fn overview(context: &Context, input: &Input) -> Result<Value> {
+    let conn = context.conn;
+    let on = on::day(context, input);
     let months = on::months(input, on)?;
     let flows = flows(conn, &months)?;
     let by_month: Vec<Value> = months

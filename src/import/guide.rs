@@ -2,7 +2,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::rows::COLUMNS;
-use crate::command::Input;
+use crate::command::{Context, Input};
 use crate::error::Result;
 
 const COLUMN_RULES: [&str; 6] = [
@@ -122,7 +122,8 @@ fn merchants(conn: &Connection) -> Result<Vec<Value>> {
         .collect())
 }
 
-pub fn guide(conn: &Connection, _input: &Input) -> Result<Value> {
+pub fn guide(context: &Context, _input: &Input) -> Result<Value> {
+    let conn = context.conn;
     let columns: Vec<Value> = COLUMNS
         .iter()
         .zip(COLUMN_RULES)

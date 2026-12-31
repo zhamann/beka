@@ -83,10 +83,6 @@ pub fn migrate(conn: &mut Connection) -> Result<()> {
     Ok(())
 }
 
-pub fn today(conn: &Connection) -> Result<String> {
-    Ok(conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

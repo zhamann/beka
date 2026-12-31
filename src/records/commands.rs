@@ -15,8 +15,8 @@ fn add(table: &'static Table) -> Command {
     let command = Command::new(
         format!("{} add", table.name),
         format!("Add {}.", a(table.singular)),
-        Handler::Write(Box::new(move |change, input| {
-            ops::add(table, change, input)
+        Handler::Write(Box::new(move |context, input| {
+            ops::add(table, context, input)
         })),
     )
     .keywords(&["add", "create", "new", "record", "enter", "save"])
@@ -38,8 +38,8 @@ fn set(table: &'static Table) -> Command {
             "Change {}'s fields; the ones left out stay as they are.",
             a(table.singular)
         ),
-        Handler::Write(Box::new(move |change, input| {
-            ops::set(table, change, input)
+        Handler::Write(Box::new(move |context, input| {
+            ops::set(table, context, input)
         })),
     )
     .keywords(&["set", "change", "update", "edit", "rename", "modify", "fix"])
@@ -62,8 +62,8 @@ fn remove(table: &'static Table) -> Command {
     Command::new(
         format!("{} rm", table.name),
         format!("Delete {}.", a(table.singular)),
-        Handler::Write(Box::new(move |change, input| {
-            ops::remove(table, change, input)
+        Handler::Write(Box::new(move |context, input| {
+            ops::remove(table, context, input)
         })),
     )
     .keywords(&["rm", "remove", "delete", "drop", "erase"])
@@ -79,7 +79,9 @@ fn list(table: &'static Table) -> Command {
             "List {}, optionally only those matching every filter given.",
             table.name
         ),
-        Handler::Read(Box::new(move |conn, input| ops::list(table, conn, input))),
+        Handler::Read(Box::new(move |context, input| {
+            ops::list(table, context.conn, input)
+        })),
     )
     .keywords(&["list", "show", "all", "find", "browse", "filter"])
     .keywords(table.keywords);
@@ -126,7 +128,9 @@ fn get(table: &'static Table) -> Command {
     Command::new(
         format!("{} get", table.name),
         format!("Show one {}.", table.singular),
-        Handler::Read(Box::new(move |conn, input| ops::show(table, conn, input))),
+        Handler::Read(Box::new(move |context, input| {
+            ops::show(table, context.conn, input)
+        })),
     )
     .keywords(&["get", "show", "view", "one", "detail", "lookup"])
     .keywords(table.keywords)

@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 
 use clap::error::ErrorKind;
 use clap::{Arg, ArgMatches, value_parser};
+use jiff::civil::Date;
 use rusqlite::TransactionBehavior;
 use serde_json::{Value, json};
 
-use crate::command::{Change, Command, Handler, Input, Writer};
+use crate::command::{Action, Command, Context, Handler, Input};
 use crate::constraint;
 use crate::error::{Error, Result};
 use crate::{activity, backup, db, registry, suggest};
@@ -55,7 +56,12 @@ impl Outcome {
     }
 }
 
-pub fn run<I, T>(args: I, layout: Layout, locate: impl FnOnce() -> Result<PathBuf>) -> Outcome
+pub fn run<I, T>(
+    args: I,
+    layout: Layout,
+    today: Date,
+    locate: impl FnOnce() -> Result<PathBuf>,
+) -> Outcome
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString>,
@@ -73,7 +79,7 @@ where
     };
     let input = command.input(leaf);
     let path = move || given.map(Ok).unwrap_or_else(locate);
-    match execute(&commands, command, &input, path) {
+    match execute(&commands, command, &input, today, path) {
         Ok(value) => Outcome::printed(&value, layout),
         Err(error) => Outcome::failed(&error),
     }
@@ -151,17 +157,27 @@ fn execute(
     commands: &[Command],
     command: &Command,
     input: &Input,
+    today: Date,
     path: impl FnOnce() -> Result<PathBuf>,
 ) -> Result<Value> {
     match &command.handler {
         Handler::Catalog(handler) => handler(commands, input),
         Handler::File(handler) => handler(&path()?, input),
-        Handler::Read(handler) => handler(&db::open(&path()?)?, input),
-        Handler::Write(handler) => write(handler, command.destructive, &path()?, input),
+        Handler::Read(handler) => {
+            let conn = &db::open(&path()?)?;
+            handler(&Context { conn, today }, input)
+        }
+        Handler::Write(handler) => write(handler, command.destructive, &path()?, today, input),
     }
 }
 
-fn write(handler: &Writer, destructive: bool, path: &Path, input: &Input) -> Result<Value> {
+fn write(
+    handler: &Action,
+    destructive: bool,
+    path: &Path,
+    today: Date,
+    input: &Input,
+) -> Result<Value> {
     let dry_run = input.switch("dry-run");
     if destructive && !dry_run && !input.switch("force") {
         return Err(Error::usage(
@@ -169,19 +185,12 @@ fn write(handler: &Writer, destructive: bool, path: &Path, input: &Input) -> Res
         ));
     }
     let mut conn = db::open(path)?;
-    let today = db::today(&conn)?;
     if !dry_run {
-        backup::daily(&conn, path, &today, backup::KEEP)?;
+        backup::daily(&conn, path, today, backup::KEEP)?;
     }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let start = activity::last_id(&tx)?;
-    let result = handler(
-        &Change {
-            conn: &tx,
-            today: &today,
-        },
-        input,
-    )?;
+    let result = handler(&Context { conn: &tx, today }, input)?;
     if dry_run {
         let mut changes = activity::since(&tx, start)?;
         tx.rollback()?;
@@ -245,6 +254,9 @@ fn usage_sentence(error: &clap::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date;
+
+    const TODAY: Date = date(2026, 11, 6);
 
     fn beka(db: &Path, args: &[&str]) -> Outcome {
         let mut full = vec![
@@ -253,7 +265,7 @@ mod tests {
             db.display().to_string(),
         ];
         full.extend(args.iter().map(|arg| arg.to_string()));
-        run(full, Layout::Compact, || {
+        run(full, Layout::Compact, TODAY, || {
             unreachable!("tests always pass --db")
         })
     }
@@ -303,12 +315,14 @@ mod tests {
         let found = json(&run(
             ["beka", "search", "add", "a", "note"],
             Layout::Compact,
+            TODAY,
             || unreachable!("search needs no database"),
         ));
         assert_eq!(found[0]["command"], "notes add");
         let schema = json(&run(
             ["beka", "schema", "notes", "add"],
             Layout::Compact,
+            TODAY,
             || unreachable!("schema needs no database"),
         ));
         assert_eq!(schema["command"], "notes add");
@@ -372,8 +386,8 @@ mod tests {
     fn prints_compact_or_pretty_json() {
         let (_dir, db) = household();
         let args = ["beka", "--db", db.to_str().unwrap(), "categories", "list"];
-        let compact = run(args, Layout::Compact, || unreachable!()).stdout;
-        let pretty = run(args, Layout::Pretty, || unreachable!()).stdout;
+        let compact = run(args, Layout::Compact, TODAY, || unreachable!()).stdout;
+        let pretty = run(args, Layout::Pretty, TODAY, || unreachable!()).stdout;
         assert_eq!(compact.lines().count(), 1);
         assert!(pretty.lines().count() > 1);
         assert_eq!(
@@ -384,7 +398,12 @@ mod tests {
 
     #[test]
     fn help_goes_to_stdout() {
-        let outcome = run(["beka", "--help"], Layout::Compact, || unreachable!());
+        let outcome = run(
+            ["beka", "--help"],
+            Layout::Compact,
+            TODAY,
+            || unreachable!(),
+        );
         assert_eq!(outcome.code, 0);
         assert!(outcome.stdout.contains("beka search"));
     }
