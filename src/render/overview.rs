@@ -79,8 +79,9 @@ fn typical(
     )
 }
 
-fn by_month(months: &[MonthFlow], average: &Average) -> String {
-    let drawn: Vec<Column> = months
+fn by_month(view: &Overview) -> String {
+    let drawn: Vec<Column> = view
+        .months
         .iter()
         .map(
             |MonthFlow {
@@ -105,18 +106,19 @@ fn by_month(months: &[MonthFlow], average: &Average) -> String {
         &[Stream::Income, Stream::Recurring, Stream::Spending],
         "Income beside recurring payments and other spending, by month",
     );
-    let rows: String = months
+    let rows: String = view
+        .months
         .iter()
         .rev()
-        .map(|shown| row(&month_head(shown.month, shown.complete), &shown.flow))
+        .map(|shown| row(&month_head(shown.month, view.on), &shown.flow))
         .collect();
-    let average_row = match average.months {
+    let average_row = match view.average.months {
         0 => String::new(),
         count => format!(
             "<tfoot>{}</tfoot>",
             row(
                 &format!("Average <span class=\"muted\">of {count}</span>"),
-                &average.flow
+                &view.average.flow
             )
         ),
     };
@@ -137,9 +139,6 @@ pub fn page(view: &Overview) -> String {
     document(&Page {
         title: "Overview",
         lede: monthly_lede(view.months.iter().map(|shown| shown.month), view.on),
-        sections: vec![
-            typical(&view.average),
-            by_month(&view.months, &view.average),
-        ],
+        sections: vec![typical(&view.average), by_month(view)],
     })
 }

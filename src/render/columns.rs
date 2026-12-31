@@ -29,9 +29,9 @@ fn step(most: i64) -> i64 {
     (nice.ceil() as i64).max(1)
 }
 
-fn tick(column: &Column, first: bool) -> String {
+fn tick(index: usize, column: &Column) -> String {
     let month = column.month;
-    let label = if first || month.first.month() == 1 {
+    let label = if index == 0 || month.first.month() == 1 {
         "%b<small>%Y</small>"
     } else {
         "%b"
@@ -44,6 +44,23 @@ fn tick(column: &Column, first: bool) -> String {
     )
 }
 
+fn stacked(column: &Column, bar: &Bar, x: f64, width: f64, top: f64) -> String {
+    let partial = if column.complete { "" } else { " partial" };
+    let mut floor = 0.0;
+    bar.iter()
+        .filter(|(_, cents)| *cents > 0)
+        .map(|(stream, cents)| {
+            let size = *cents as f64 / top * 100.0;
+            let y = 100.0 - floor - size;
+            floor += size;
+            format!(
+                "<rect class=\"fill-{}{partial}\" x=\"{x:.2}\" y=\"{y:.2}\" width=\"{width:.2}\" height=\"{size:.2}\"/>",
+                stream.tone()
+            )
+        })
+        .collect()
+}
+
 fn rects(columns: &[Column], top: f64) -> String {
     let mut drawn = String::new();
     for (index, column) in columns.iter().enumerate() {
@@ -51,17 +68,7 @@ fn rects(columns: &[Column], top: f64) -> String {
         let width = (SLOT - 2.0 * INSET - BETWEEN * (count - 1.0)) / count;
         for (place, bar) in column.bars.iter().enumerate() {
             let x = index as f64 * SLOT + INSET + place as f64 * (width + BETWEEN);
-            let mut floor = 0.0;
-            for (stream, cents) in bar.iter().filter(|(_, cents)| *cents > 0) {
-                let size = *cents as f64 / top * 100.0;
-                let partial = if column.complete { "" } else { " partial" };
-                drawn.push_str(&format!(
-                    "<rect class=\"fill-{}{partial}\" x=\"{x:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{size:.2}\"/>",
-                    stream.tone(),
-                    100.0 - floor - size,
-                ));
-                floor += size;
-            }
+            drawn.push_str(&stacked(column, bar, x, width, top));
         }
     }
     drawn
@@ -99,7 +106,7 @@ pub fn columns(columns: &[Column], streams: &[Stream], label: &str) -> String {
     let ticks: String = columns
         .iter()
         .enumerate()
-        .map(|(index, column)| tick(column, index == 0))
+        .map(|(index, column)| tick(index, column))
         .collect();
     format!(
         r#"<figure class="columns" aria-label="{label}">

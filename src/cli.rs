@@ -171,13 +171,14 @@ fn write(handler: &Action, path: &Path, today: Date, input: &Input) -> Result<Va
 fn refused(commands: &[Command], args: &[OsString], error: &clap::Error) -> Result<String> {
     let (kind, text) = (error.kind(), error.to_string());
     if matches!(kind, ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
-        return Ok(text);
+        Ok(text)
+    } else if kind == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+        Err(Error::usage(text.trim_end()))
+    } else if kind == ErrorKind::InvalidSubcommand {
+        Err(Error::usage(suggest::unknown(commands, &typed(args))))
+    } else {
+        Err(Error::usage(usage_sentence(&text)))
     }
-    Err(Error::usage(match kind {
-        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => text.trim_end().to_string(),
-        ErrorKind::InvalidSubcommand => suggest::unknown(commands, &typed(args)),
-        _ => usage_sentence(&text),
-    }))
 }
 
 fn typed(args: &[OsString]) -> String {

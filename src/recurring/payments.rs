@@ -156,6 +156,25 @@ struct Charge {
     category: String,
 }
 
+fn usual_amount(payment: &Payment, charges: &[Charge], on: Date) -> i64 {
+    let year_ago = add_months(on, -12);
+    let past_year: Vec<i64> = charges
+        .iter()
+        .filter(|charge| charge.date > year_ago)
+        .map(|charge| charge.amount_cents)
+        .collect();
+    match (charges.first(), payment.rule) {
+        (Some(_), Rule::Any | Rule::Near(_)) if payment.average && !past_year.is_empty() => {
+            share(past_year.iter().sum(), past_year.len() as i64)
+        }
+        (Some(latest), Rule::Any | Rule::Near(_)) => latest.amount_cents,
+        (None, _) | (_, Rule::CardFee { .. }) => payment
+            .manual_cents
+            .or(payment.reference_cents)
+            .unwrap_or(0),
+    }
+}
+
 pub fn standing(conn: &Connection, payment: Payment, on: Date) -> Result<Standing> {
     let charges = db::rows(
         conn,
@@ -172,24 +191,9 @@ pub fn standing(conn: &Connection, payment: Payment, on: Date) -> Result<Standin
             })
         },
     )?;
-    let year_ago = add_months(on, -12);
-    let past_year: Vec<i64> = charges
-        .iter()
-        .filter(|charge| charge.date > year_ago)
-        .map(|charge| charge.amount_cents)
-        .collect();
+    let amount = usual_amount(&payment, &charges, on);
     let count = charges.len();
     let latest = charges.into_iter().next();
-    let amount = match (&latest, payment.rule) {
-        (Some(_), Rule::Any | Rule::Near(_)) if payment.average && !past_year.is_empty() => {
-            share(past_year.iter().sum(), past_year.len() as i64)
-        }
-        (Some(charge), Rule::Any | Rule::Near(_)) => charge.amount_cents,
-        (None, _) | (_, Rule::CardFee { .. }) => payment
-            .manual_cents
-            .or(payment.reference_cents)
-            .unwrap_or(0),
-    };
     let last_charge = latest.as_ref().map(|charge| charge.date);
     let (category, account) = match latest {
         Some(charge) => (Some(charge.category), Some(charge.account)),

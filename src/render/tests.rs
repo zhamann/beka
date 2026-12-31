@@ -6,11 +6,9 @@ fn assert_well_formed(html: &str) {
     assert!(html.starts_with("<!doctype html>"));
     let mut open: Vec<String> = Vec::new();
     let mut rest = html;
-    while let Some(start) = rest.find('<') {
-        let after = &rest[start + 1..];
-        let end = after.find('>').expect("a tag that never closes");
-        let tag = &after[..end];
-        rest = &after[end + 1..];
+    while let Some((_, after)) = rest.split_once('<') {
+        let (tag, following) = after.split_once('>').expect("a tag that never closes");
+        rest = following;
         if tag.starts_with('!') {
             continue;
         }
@@ -27,7 +25,8 @@ fn assert_well_formed(html: &str) {
             continue;
         }
         if name == "style" {
-            rest = &rest[rest.find("</style>").expect("a closed <style>")..];
+            (_, rest) = rest.split_once("</style>").expect("a closed <style>");
+            continue;
         }
         open.push(name);
     }
@@ -37,11 +36,10 @@ fn assert_well_formed(html: &str) {
 fn assert_offline(html: &str) {
     let mut outside = String::new();
     let mut rest = html;
-    while let Some(start) = rest.find("url(") {
-        outside.push_str(&rest[..start]);
-        let inside = &rest[start..];
-        assert!(inside.starts_with("url(data:"), "a url() that isn't inline");
-        rest = &inside[inside.find(')').unwrap() + 1..];
+    while let Some((before, inside)) = rest.split_once("url(") {
+        outside.push_str(before);
+        assert!(inside.starts_with("data:"), "a url() that isn't inline");
+        (_, rest) = inside.split_once(')').unwrap();
     }
     outside.push_str(rest);
     for reference in ["http", "src=", "href=", "<link", "<script", "@import", "//"] {

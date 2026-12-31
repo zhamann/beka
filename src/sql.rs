@@ -66,19 +66,25 @@ pub fn query(mut conn: Connection, sql: &str, limit: Duration) -> Result<Value> 
 }
 
 fn authorize(context: AuthContext<'_>) -> Authorization {
-    match context.action {
+    let reads = matches!(
+        context.action,
         AuthAction::Select
-        | AuthAction::Read { .. }
-        | AuthAction::Function { .. }
-        | AuthAction::Recursive => Authorization::Allow,
-        AuthAction::Pragma { pragma_name, .. } if INTROSPECTION.contains(&pragma_name) => {
-            Authorization::Allow
-        }
-        AuthAction::Pragma {
-            pragma_name: "user_version",
-            pragma_value: None,
-        } => Authorization::Allow,
-        _ => Authorization::Deny,
+            | AuthAction::Read { .. }
+            | AuthAction::Function { .. }
+            | AuthAction::Recursive
+            | AuthAction::Pragma {
+                pragma_name: "user_version",
+                pragma_value: None,
+            }
+    );
+    let introspects = matches!(
+        context.action,
+        AuthAction::Pragma { pragma_name, .. } if INTROSPECTION.contains(&pragma_name)
+    );
+    if reads || introspects {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
     }
 }
 

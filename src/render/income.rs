@@ -130,12 +130,13 @@ fn row(class: &str, head: &str, total: i64) -> String {
     )
 }
 
-fn by_month(months: &[MonthIncome], current: Month) -> String {
+fn by_month(view: &Income) -> String {
+    let Income { on, months } = view;
     let drawn: Vec<Column> = months
         .iter()
         .map(|shown| Column {
             month: shown.month,
-            complete: shown.month != current,
+            complete: shown.month != Month::of(*on),
             bars: vec![vec![(Stream::Income, shown.total)]],
         })
         .collect();
@@ -144,7 +145,7 @@ fn by_month(months: &[MonthIncome], current: Month) -> String {
         .iter()
         .rev()
         .map(|shown| {
-            let head = month_head(shown.month, shown.month != current);
+            let head = month_head(shown.month, *on);
             row("", &head, shown.total)
         })
         .collect();
@@ -178,8 +179,6 @@ pub fn page(view: &Income) -> String {
     document(&Page {
         title: "Income",
         lede: monthly_lede(view.months.iter().map(|shown| shown.month), view.on),
-        sections: std::iter::once(by_month(&view.months, current))
-            .chain(details)
-            .collect(),
+        sections: std::iter::once(by_month(view)).chain(details).collect(),
     })
 }

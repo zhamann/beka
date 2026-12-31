@@ -123,11 +123,11 @@ pub fn monthly_lede(mut months: impl Iterator<Item = Month>, on: Date) -> String
     format!("{}, as of {}.", period(first, last), long(on))
 }
 
-pub fn month_head(month: Month, complete: bool) -> String {
-    let so_far = if complete {
-        ""
-    } else {
+pub fn month_head(month: Month, on: Date) -> String {
+    let so_far = if month == Month::of(on) {
         " <span class=\"muted\">so far</span>"
+    } else {
+        ""
     };
     format!("{}{so_far}", month.name())
 }

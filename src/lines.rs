@@ -28,9 +28,9 @@ pub fn parse(input: &str) -> Result<String, String> {
     };
     let stored = items
         .iter()
-        .map(|item| match item {
-            Value::Object(line) => stored_line(line),
-            _ => Err(SHAPE.to_string()),
+        .map(|item| {
+            let line = item.as_object().ok_or_else(|| SHAPE.to_string())?;
+            stored_line(line)
         })
         .collect::<Result<Vec<Value>, String>>()?;
     Ok(Value::Array(stored).to_string())

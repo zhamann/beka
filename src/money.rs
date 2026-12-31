@@ -21,9 +21,9 @@ pub fn parse_dollars(input: &str) -> Result<i64, String> {
     let whole: i64 = if whole.is_empty() {
         0
     } else {
-        whole.parse().map_err(|_| invalid())?
+        whole.parse().ok().ok_or_else(invalid)?
     };
-    let fraction: i64 = format!("{fraction:0<2}").parse().map_err(|_| invalid())?;
+    let fraction: i64 = format!("{fraction:0<2}").parse().ok().ok_or_else(invalid)?;
     let cents = whole
         .checked_mul(100)
         .and_then(|cents| cents.checked_add(fraction))

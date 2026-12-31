@@ -3,9 +3,10 @@ use rusqlite::ErrorCode;
 use crate::records::tables;
 
 pub fn sentence(error: &rusqlite::Error) -> String {
-    match error {
-        rusqlite::Error::SqliteFailure(_, Some(message)) => from_message(message),
-        other => finish(&other.to_string()),
+    if let rusqlite::Error::SqliteFailure(_, Some(message)) = error {
+        from_message(message)
+    } else {
+        finish(&error.to_string())
     }
 }
 
